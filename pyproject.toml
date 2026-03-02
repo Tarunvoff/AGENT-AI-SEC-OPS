@@ -1,0 +1,9 @@
+[project]
+name = "aisecops"
+version = "1.0.0"
+description = "AISecOps Phase 1 — LLM Threat Representation Layer"
+requires-python = "==3.10.*"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["scripts"]
