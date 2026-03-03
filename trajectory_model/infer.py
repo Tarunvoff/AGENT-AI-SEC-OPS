@@ -64,11 +64,20 @@ class TrajectoryPredictor:
     
     def _warmup(self):
         """Warmup model with dummy input for consistent latency."""
-        dummy_conversation = ["Test prompt"] * 3
+        logger.info("Warming up trajectory model...")
+        
+        # Warmup with different sequence lengths to optimize for all cases
+        dummy_conversations = [
+            ["Test prompt"] * 3,  # Min length
+            ["Test prompt"] * 5,  # Medium length
+            ["Test prompt"] * 7,  # Longer length
+        ]
+        
         try:
-            with torch.no_grad():
-                self._predict_single(dummy_conversation)
-            logger.debug("Model warmup completed")
+            for conv in dummy_conversations:
+                with torch.no_grad():
+                    self._predict_single(conv)
+            logger.info("Model warmup completed - ready for low-latency inference")
         except Exception as e:
             logger.warning(f"Warmup failed: {e}")
     
@@ -214,18 +223,24 @@ def load_trajectory_model(
     Returns:
         TrajectoryPredictor instance
     """
+    # Load checkpoint to get config
+    checkpoint = torch.load(model_path, map_location=device)
+    config = checkpoint['config']
+    max_seq_len = config.get('max_seq_len', 10)
+    
     # Load model
     model = load_model(TrajectoryTransformer, model_path, device=device)
     
     # Create embedding generator
     embedding_generator = EmbeddingGenerator(device=device)
     
-    # Create predictor
+    # Create predictor with correct max_seq_len from config
     predictor = TrajectoryPredictor(
         model=model,
         embedding_generator=embedding_generator,
         device=device,
-        threshold=threshold
+        threshold=threshold,
+        max_seq_len=max_seq_len
     )
     
     return predictor

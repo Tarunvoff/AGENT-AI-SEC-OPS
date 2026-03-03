@@ -43,7 +43,13 @@ class EmbeddingGenerator:
         self.batch_size = batch_size
         
         logger.info(f"Loading embedding model: {model_name}")
-        self.model = SentenceTransformer(model_name, device=self.device)
+        try:
+            # Try loading from local cache first
+            self.model = SentenceTransformer(model_name, device=self.device, local_files_only=True)
+        except Exception as e:
+            logger.warning(f"Failed to load from cache, downloading: {e}")
+            # Fall back to downloading if not cached
+            self.model = SentenceTransformer(model_name, device=self.device)
         self.model.eval()
         
         logger.info(f"Embedding model loaded on {self.device}")

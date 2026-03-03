@@ -340,6 +340,7 @@ async def lifespan(app: FastAPI):
             )
             app.state.trajectory_predictor = trajectory_predictor
             log.info("Trajectory model ready for multi-turn escalation detection.")
+            log.info("Model warmup complete - first inference will be fast (<100ms target)")
         else:
             app.state.trajectory_predictor = None
             log.warning(

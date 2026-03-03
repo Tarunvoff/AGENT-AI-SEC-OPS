@@ -1,0 +1,343 @@
+{
+  "shifted_mean_1std": {
+    "metrics": {
+      "accuracy": 0.784,
+      "precision": 0.6905444126074498,
+      "recall": 1.0,
+      "f1_score": 0.8169491525423729,
+      "roc_auc": 0.9959867988913631,
+      "confusion_matrix": {
+        "true_negative": 302,
+        "false_positive": 216,
+        "false_negative": 0,
+        "true_positive": 482
+      },
+      "false_positive_rate": 0.416988416988417,
+      "false_negative_rate": 0.0,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.2567412257194519,
+      "std_difference": 0.004113122820854187,
+      "mean_kl_divergence": 279.64059831616885,
+      "max_kl_divergence": 732.7705431187716
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.20743519067764282,
+      "max_uncertainty": 0.6931463479995728,
+      "ood_threshold": 0.680452823638916
+    }
+  },
+  "shifted_mean_2std": {
+    "metrics": {
+      "accuracy": 0.516,
+      "precision": 0.5066258919469928,
+      "recall": 1.0,
+      "f1_score": 0.6725304465493911,
+      "roc_auc": 0.9939277814001305,
+      "confusion_matrix": {
+        "true_negative": 19,
+        "false_positive": 484,
+        "false_negative": 0,
+        "true_positive": 497
+      },
+      "false_positive_rate": 0.9622266401590457,
+      "false_negative_rate": 0.0,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.5162306427955627,
+      "std_difference": 0.006213685031980276,
+      "mean_kl_divergence": 619.481560641425,
+      "max_kl_divergence": 1008.4112224197353
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.1530657857656479,
+      "max_uncertainty": 0.6931464672088623,
+      "ood_threshold": 0.6824442148208618
+    }
+  },
+  "shifted_mean_3std": {
+    "metrics": {
+      "accuracy": 0.484,
+      "precision": 0.484,
+      "recall": 1.0,
+      "f1_score": 0.6522911051212938,
+      "roc_auc": 0.9954913831763726,
+      "confusion_matrix": {
+        "true_negative": 0,
+        "false_positive": 516,
+        "false_negative": 0,
+        "true_positive": 484
+      },
+      "false_positive_rate": 1.0,
+      "false_negative_rate": 0.0,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.7625605463981628,
+      "std_difference": 0.0029728859663009644,
+      "mean_kl_divergence": NaN,
+      "max_kl_divergence": NaN
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.02980676293373108,
+      "max_uncertainty": 0.5414199829101562,
+      "ood_threshold": 0.15676166117191315
+    }
+  },
+  "scaled_variance_2x": {
+    "metrics": {
+      "accuracy": 0.95,
+      "precision": 0.9321357285429142,
+      "recall": 0.9668737060041408,
+      "f1_score": 0.9491869918699187,
+      "roc_auc": 0.9875696304928497,
+      "confusion_matrix": {
+        "true_negative": 483,
+        "false_positive": 34,
+        "false_negative": 16,
+        "true_positive": 467
+      },
+      "false_positive_rate": 0.06576402321083172,
+      "false_negative_rate": 0.033126293995859216,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.010370607487857342,
+      "std_difference": 0.25179746747016907,
+      "mean_kl_divergence": 16.625985847843996,
+      "max_kl_divergence": 69.52518784984576
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.07718037068843842,
+      "max_uncertainty": 0.6928244829177856,
+      "ood_threshold": 0.570075273513794
+    }
+  },
+  "scaled_variance_3x": {
+    "metrics": {
+      "accuracy": 0.764,
+      "precision": 0.6813655761024182,
+      "recall": 0.9755600814663951,
+      "f1_score": 0.8023450586264657,
+      "roc_auc": 0.735938444055874,
+      "confusion_matrix": {
+        "true_negative": 285,
+        "false_positive": 224,
+        "false_negative": 12,
+        "true_positive": 479
+      },
+      "false_positive_rate": 0.4400785854616896,
+      "false_negative_rate": 0.024439918533604887,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.009183158166706562,
+      "std_difference": 0.5062429308891296,
+      "mean_kl_divergence": 20.185511703352507,
+      "max_kl_divergence": 79.23769139645488
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.08969110250473022,
+      "max_uncertainty": 0.6930761933326721,
+      "ood_threshold": 0.6017494201660156
+    }
+  },
+  "skewed_distribution": {
+    "metrics": {
+      "accuracy": 0.5,
+      "precision": 0.4962825278810409,
+      "recall": 0.5383064516129032,
+      "f1_score": 0.5164410058027079,
+      "roc_auc": 0.5075304819508448,
+      "confusion_matrix": {
+        "true_negative": 233,
+        "false_positive": 271,
+        "false_negative": 229,
+        "true_positive": 267
+      },
+      "false_positive_rate": 0.5376984126984127,
+      "false_negative_rate": 0.46169354838709675,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 3.1456319031046104e-16,
+      "std_difference": 0.18967645555406007,
+      "mean_kl_divergence": 15.09782701796182,
+      "max_kl_divergence": 59.14409314691027
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.21214284002780914,
+      "max_uncertainty": 0.6931471824645996,
+      "ood_threshold": 0.6683876514434814
+    }
+  },
+  "high_correlation": {
+    "metrics": {
+      "accuracy": 0.505,
+      "precision": 0.4682080924855491,
+      "recall": 0.525974025974026,
+      "f1_score": 0.4954128440366973,
+      "roc_auc": 0.5029812195239705,
+      "confusion_matrix": {
+        "true_negative": 262,
+        "false_positive": 276,
+        "false_negative": 219,
+        "true_positive": 243
+      },
+      "false_positive_rate": 0.5130111524163569,
+      "false_negative_rate": 0.474025974025974,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.016267022579224216,
+      "std_difference": 0.003928884087741336,
+      "mean_kl_divergence": 12.83326545295337,
+      "max_kl_divergence": 57.70162430092947
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.2142699658870697,
+      "max_uncertainty": 0.6925044059753418,
+      "ood_threshold": 0.6585001349449158
+    }
+  },
+  "sparse_features_50": {
+    "metrics": {
+      "accuracy": 0.724,
+      "precision": 0.8669064748201439,
+      "recall": 0.5020833333333333,
+      "f1_score": 0.6358839050131926,
+      "roc_auc": 0.7929166666666667,
+      "confusion_matrix": {
+        "true_negative": 483,
+        "false_positive": 37,
+        "false_negative": 239,
+        "true_positive": 241
+      },
+      "false_positive_rate": 0.07115384615384615,
+      "false_negative_rate": 0.4979166666666667,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.23571793735027313,
+      "std_difference": 0.06246339902281761,
+      "mean_kl_divergence": 5.880941991258957,
+      "max_kl_divergence": 10.38800998162484
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.25711342692375183,
+      "max_uncertainty": 0.6929244995117188,
+      "ood_threshold": 0.6768630146980286
+    }
+  },
+  "sparse_features_70": {
+    "metrics": {
+      "accuracy": 0.634,
+      "precision": 0.89375,
+      "recall": 0.29065040650406504,
+      "f1_score": 0.4386503067484663,
+      "roc_auc": 0.6819665834453621,
+      "confusion_matrix": {
+        "true_negative": 491,
+        "false_positive": 17,
+        "false_negative": 349,
+        "true_positive": 143
+      },
+      "false_positive_rate": 0.03346456692913386,
+      "false_negative_rate": 0.709349593495935,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.33550193905830383,
+      "std_difference": 0.03535633906722069,
+      "mean_kl_divergence": 22.18370792500578,
+      "max_kl_divergence": 44.91633977990243
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.3005143404006958,
+      "max_uncertainty": 0.6931458711624146,
+      "ood_threshold": 0.6780534386634827
+    }
+  },
+  "extreme_values": {
+    "metrics": {
+      "accuracy": 0.666,
+      "precision": 0.6050955414012739,
+      "recall": 0.9519038076152304,
+      "f1_score": 0.7398753894080997,
+      "roc_auc": 0.7224768899075596,
+      "confusion_matrix": {
+        "true_negative": 191,
+        "false_positive": 310,
+        "false_negative": 24,
+        "true_positive": 475
+      },
+      "false_positive_rate": 0.6187624750499002,
+      "false_negative_rate": 0.04809619238476954,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.587474524974823,
+      "std_difference": 0.908062219619751,
+      "mean_kl_divergence": 1.9356991801548016,
+      "max_kl_divergence": 2.496645419129107
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.10078080743551254,
+      "max_uncertainty": 0.693024218082428,
+      "ood_threshold": 0.5918229818344116
+    }
+  },
+  "uniform_distribution": {
+    "metrics": {
+      "accuracy": 0.51,
+      "precision": 0.5170807453416149,
+      "recall": 0.650390625,
+      "f1_score": 0.5761245674740484,
+      "roc_auc": 0.5179223232581968,
+      "confusion_matrix": {
+        "true_negative": 177,
+        "false_positive": 311,
+        "false_negative": 179,
+        "true_positive": 333
+      },
+      "false_positive_rate": 0.6372950819672131,
+      "false_negative_rate": 0.349609375,
+      "threshold": 0.44
+    },
+    "distribution_distance": {
+      "mean_difference": 0.04330742681955313,
+      "std_difference": 0.049799095510074304,
+      "mean_kl_divergence": 15.21477379569624,
+      "max_kl_divergence": 60.32676549119661
+    },
+    "ood_detection": {
+      "n_ood_samples": 50,
+      "ood_percentage": 5.0,
+      "mean_uncertainty": 0.2874935567378998,
+      "max_uncertainty": 0.693146824836731,
+      "ood_threshold": 0.6848652362823486
+    }
+  }
+}
