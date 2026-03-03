@@ -1,7 +1,7 @@
 [project]
 name = "aisecops"
-version = "1.0.0"
-description = "AISecOps Phase 1 — LLM Threat Representation Layer"
+version = "1.3.0"
+description = "AISecOps — Multi-Phase AI Threat Detection & Defense System (Phase 1: Threat Representation, Phase 2: Anomaly Detection, Phase 3: Trajectory Modeling)"
 requires-python = "==3.10.*"
 
 [tool.pytest.ini_options]

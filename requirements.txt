@@ -61,6 +61,15 @@ ujson>=5.9.0
 scikit-learn>=1.4.0        # IsolationForest anomaly detector
 joblib>=1.4.0              # Model serialisation (save / load .pkl artefacts)
 
+# --- Phase 3: Trajectory Model (Transformer-Based Intent Trajectory Modeling) ---
+# Uses existing dependencies:
+#   - torch (>=2.5.1)                     - Transformer architecture, GPU optimization, AMP
+#   - sentence-transformers (>=3.0.0)     - E5 embeddings (intfloat/e5-large-v2)
+#   - scikit-learn (>=1.4.0)              - Evaluation metrics (ROC-AUC, confusion matrix, etc.)
+#   - numpy (>=1.26.0)                    - Array operations
+#   - fastapi/pydantic (>=0.111.0/2.7.0)  - Backend API integration
+# No additional dependencies required for Phase 3
+
 # --- Testing ---
 pytest>=8.2.0
 pytest-asyncio>=0.23.6

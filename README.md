@@ -1,8 +1,14 @@
-# AISecOps — Phase 1: Threat Representation Layer
+# AISecOps — Multi-Phase AI Threat Detection & Defense System
 
-> **Research-grade LLM Threat Intelligence Platform**
-> Built for security-critical environments requiring interpretable, scalable,
-> and extensible AI threat analysis.
+> **National Security-Grade AI Defense Platform**
+> Research-quality threat intelligence system combining representation learning,
+> anomaly detection, and intent trajectory modeling for comprehensive LLM security.
+
+**Current Implementation:**
+- ✅ **Phase 1**: Threat Representation Layer (Vector DB + NLP)
+- ✅ **Phase 2**: Hybrid Anomaly Detection Engine (IsolationForest + Patterns)
+- ✅ **Phase 3**: Transformer-Based Intent Trajectory Modeling
+- 🔄 **Phase 4-6**: Planned (Narrative Graphs, Fusion Engine, Explainability)
 
 ---
 
@@ -12,29 +18,47 @@
 aisecops/
 ├── backend/
 │   ├── config.py              # Centralised configuration
-│   └── main.py                # FastAPI application (REST API)
+│   └── main.py                # FastAPI application (REST API w/ all phases)
 │
 ├── models/
 │   ├── embedding_models.py    # E5-large-v2 + BGE-large-en-v1.5 wrappers
 │   ├── sentiment_model.py     # Cardiff twitter-roberta-base-sentiment
 │   └── intent_model.py        # BART-large MNLI zero-shot classifier
 │
-├── threat_representation/
+├── threat_representation/     # Phase 1
 │   ├── extractor.py           # spaCy NER + token analysis
-│   ├── threat_object.py       # Pydantic schemas  (ThreatObject + API models)
+│   ├── threat_object.py       # Pydantic schemas (ThreatObject + API models)
 │   └── pipeline.py            # Orchestrator (single + batch processing)
+│
+├── anomaly_detection/         # Phase 2
+│   ├── dataset_loader.py      # Multi-source dataset loading
+│   ├── model.py               # IsolationForest wrapper
+│   ├── detect.py              # Hybrid detection (IF + patterns)
+│   └── train.py               # Training pipeline
+│
+├── trajectory_model/          # Phase 3
+│   ├── model.py               # Transformer encoder architecture
+│   ├── dataset.py             # Sequence dataset with padding/masking
+│   ├── train.py               # GPU-optimized training pipeline
+│   ├── evaluate.py            # Comprehensive metrics
+│   ├── infer.py               # Production inference
+│   └── utils.py               # Embeddings & utilities
 │
 ├── vector_db/
 │   └── faiss_index.py         # FAISS IndexFlatIP vector store
 │
 ├── data/                      # Auto-created at runtime
 │   ├── threat_memory.index    # FAISS binary index (persisted)
-│   └── threat_metadata.json   # Aligned metadata store
+│   ├── threat_metadata.json   # Aligned metadata store
+│   └── trajectory_training_data.json  # Phase 3 training data
 │
 ├── scripts/
-│   ├── demo.py                # 100-prompt demo  (no server required)
-│   ├── ingest_datasets.py     # 50 000+ prompt ingestion CLI
-│   └── test_api.py            # HTTP smoke-test suite
+│   ├── demo.py                # 100-prompt demo (no server required)
+│   ├── ingest_datasets.py     # 50,000+ prompt ingestion CLI
+│   ├── test_api.py            # HTTP smoke-test suite
+│   ├── test_anomaly.py        # Phase 2 testing
+│   ├── test_unified.py        # Multi-phase integration test
+│   └── test_trajectory.py     # Phase 3 testing
 │
 └── requirements.txt
 ```
@@ -43,14 +67,17 @@ aisecops/
 
 ## Model Stack
 
-| Role | Model | Dimension |
-|---|---|---|
-| Primary semantic embedding | `intfloat/e5-large-v2` | 1 024 |
-| Intent / trajectory embedding | `BAAI/bge-large-en-v1.5` | 1 024 |
-| Named entity recognition | `spaCy en_core_web_trf` | — |
-| Sentiment analysis | `cardiffnlp/twitter-roberta-base-sentiment` | — |
-| Intent classification | `facebook/bart-large-mnli` (zero-shot) | — |
-| Vector database | FAISS `IndexFlatIP` | 1 024 |
+| Role | Model | Dimension | Phase |
+|---|---|---|---|
+| Primary semantic embedding | `intfloat/e5-large-v2` | 1,024 | 1, 2, 3 |
+| Intent / trajectory embedding | `BAAI/bge-large-en-v1.5` | 1,024 | 1 |
+| Named entity recognition | `spaCy en_core_web_trf` | — | 1 |
+| Sentiment analysis | `cardiffnlp/twitter-roberta-base-sentiment` | — | 1 |
+| Intent classification | `facebook/bart-large-mnli` (zero-shot) | — | 1 |
+| Anomaly detection | `IsolationForest` (scikit-learn) | — | 2 |
+| Pattern detection | Regex-based jailbreak patterns | — | 2 |
+| Trajectory modeling | `TransformerEncoder` (3 layers, 8 heads) | 512 hidden | 3 |
+| Vector database | FAISS `IndexFlatIP` | 1,024 | 1 |
 
 ---
 
