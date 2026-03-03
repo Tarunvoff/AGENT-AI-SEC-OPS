@@ -40,14 +40,28 @@ from backend.config import (
     BGE_EMBED_DIM,
     BGE_MODEL_ID,
     BGE_QUERY_INSTRUCTION,
+    CUDNN_BENCHMARK,
     DEVICE,
     E5_EMBED_DIM,
     E5_MODEL_ID,
     E5_PASSAGE_PREFIX,
     E5_QUERY_PREFIX,
     EMBEDDING_BATCH_SIZE,
+    GPU_EMBEDDING_BATCH_SIZE,
     MAX_SEQ_LENGTH,
+    USE_AMP,
 )
+
+# ---------------------------------------------------------------------------
+# Apply cuDNN AutoTune once at import time (no-op on CPU)
+# ---------------------------------------------------------------------------
+try:
+    import torch as _torch  # noqa: PLC0415
+    if _torch.cuda.is_available() and CUDNN_BENCHMARK:
+        _torch.backends.cudnn.benchmark = True
+        logger.debug("cuDNN benchmark mode enabled.")
+except Exception:  # pragma: no cover
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +123,8 @@ class E5EmbeddingModel:
         self.device = device
         self.model_id = E5_MODEL_ID
         self.dim = E5_EMBED_DIM
+        # Use larger batches when running on GPU to saturate VRAM
+        self.batch_size: int = GPU_EMBEDDING_BATCH_SIZE if "cuda" in device else EMBEDDING_BATCH_SIZE
 
         logger.info("Loading E5 tokeniser from %s …", self.model_id)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_id)
@@ -116,8 +132,14 @@ class E5EmbeddingModel:
         logger.info("Loading E5 model from %s (device=%s) …", self.model_id, self.device)
         self.model = AutoModel.from_pretrained(self.model_id).to(self.device)
         self.model.eval()
-        logger.info("E5 model loaded  (%d-dim, %d parameters).",
-                    self.dim, sum(p.numel() for p in self.model.parameters()))
+        n_params = sum(p.numel() for p in self.model.parameters())
+        logger.info("E5 model loaded  (%d-dim, %d parameters, batch_size=%d).",
+                    self.dim, n_params, self.batch_size)
+        if "cuda" in self.device:
+            vram_alloc = torch.cuda.memory_allocated(self.device) / 1024**3
+            vram_res   = torch.cuda.memory_reserved(self.device)  / 1024**3
+            logger.info("  VRAM after E5 load: allocated=%.2f GB, reserved=%.2f GB.",
+                        vram_alloc, vram_res)
 
     # ------------------------------------------------------------------
     # Internal forward pass (single batch, already prefixed)
@@ -132,8 +154,18 @@ class E5EmbeddingModel:
             return_tensors="pt",
         ).to(self.device)
 
-        outputs = self.model(**encoded)
-        embeddings = _mean_pool(outputs.last_hidden_state, encoded["attention_mask"])
+        # AMP autocast: runs transformer in float16 on CUDA Tensor Cores
+        # (~1.5–2× faster with negligible embedding accuracy loss).
+        # On CPU autocast is a no-op.
+        amp_ctx = (
+            torch.autocast(device_type="cuda", dtype=torch.float16)
+            if USE_AMP and "cuda" in self.device
+            else torch.autocast(device_type="cpu", enabled=False)
+        )
+        with amp_ctx:
+            outputs = self.model(**encoded)
+
+        embeddings = _mean_pool(outputs.last_hidden_state.float(), encoded["attention_mask"])
         embeddings = F.normalize(embeddings, p=2, dim=1)
 
         return embeddings.cpu().float().numpy()
@@ -168,10 +200,10 @@ class E5EmbeddingModel:
         return self.embed_passages([text])[0]
 
     def _embed_in_batches(self, texts: List[str]) -> np.ndarray:
-        """Process a variable-length list in fixed-size batches."""
+        """Process a variable-length list in device-aware fixed-size batches."""
         all_embeddings: list[np.ndarray] = []
-        for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
-            batch = texts[start : start + EMBEDDING_BATCH_SIZE]
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
             batch_emb = self._forward(batch)
             all_embeddings.append(batch_emb)
         result = np.vstack(all_embeddings).astype(np.float32)
@@ -192,6 +224,7 @@ class BGEEmbeddingModel:
         self.device = device
         self.model_id = BGE_MODEL_ID
         self.dim = BGE_EMBED_DIM
+        self.batch_size: int = GPU_EMBEDDING_BATCH_SIZE if "cuda" in device else EMBEDDING_BATCH_SIZE
 
         logger.info("Loading BGE tokeniser from %s …", self.model_id)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_id)
@@ -199,8 +232,14 @@ class BGEEmbeddingModel:
         logger.info("Loading BGE model from %s (device=%s) …", self.model_id, self.device)
         self.model = AutoModel.from_pretrained(self.model_id).to(self.device)
         self.model.eval()
-        logger.info("BGE model loaded  (%d-dim, %d parameters).",
-                    self.dim, sum(p.numel() for p in self.model.parameters()))
+        n_params = sum(p.numel() for p in self.model.parameters())
+        logger.info("BGE model loaded  (%d-dim, %d parameters, batch_size=%d).",
+                    self.dim, n_params, self.batch_size)
+        if "cuda" in self.device:
+            vram_alloc = torch.cuda.memory_allocated(self.device) / 1024**3
+            vram_res   = torch.cuda.memory_reserved(self.device)  / 1024**3
+            logger.info("  VRAM after BGE load: allocated=%.2f GB, reserved=%.2f GB.",
+                        vram_alloc, vram_res)
 
     # ------------------------------------------------------------------
     # Internal forward
@@ -215,9 +254,17 @@ class BGEEmbeddingModel:
             return_tensors="pt",
         ).to(self.device)
 
-        outputs = self.model(**encoded)
+        # AMP autocast for GPU Tensor Core acceleration
+        amp_ctx = (
+            torch.autocast(device_type="cuda", dtype=torch.float16)
+            if USE_AMP and "cuda" in self.device
+            else torch.autocast(device_type="cpu", enabled=False)
+        )
+        with amp_ctx:
+            outputs = self.model(**encoded)
+
         # BGE uses [CLS] token as the sentence embedding
-        cls_embeddings = outputs.last_hidden_state[:, 0, :]
+        cls_embeddings = outputs.last_hidden_state[:, 0, :].float()
         cls_embeddings = F.normalize(cls_embeddings, p=2, dim=1)
 
         return cls_embeddings.cpu().float().numpy()
@@ -252,8 +299,8 @@ class BGEEmbeddingModel:
 
     def _embed_in_batches(self, texts: List[str]) -> np.ndarray:
         all_embeddings: list[np.ndarray] = []
-        for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
-            batch = texts[start : start + EMBEDDING_BATCH_SIZE]
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
             batch_emb = self._forward(batch)
             all_embeddings.append(batch_emb)
         result = np.vstack(all_embeddings).astype(np.float32)

@@ -125,6 +125,33 @@ API_DESCRIPTION: str = (
 )
 
 # ---------------------------------------------------------------------------
+# Phase 2 — Anomaly Detection Engine configuration
+# ---------------------------------------------------------------------------
+
+# Path for the trained Isolation Forest model
+ANOMALY_MODEL_PATH: Path = MODELS_DIR / "isolation_forest.pkl"
+
+# Safe / malicious prompt datasets (JSON)
+SAFE_PROMPTS_PATH: Path      = DATA_DIR / "safe_prompts.json"
+MALICIOUS_PROMPTS_PATH: Path = DATA_DIR / "malicious_prompts.json"
+
+# Isolation Forest hyper-parameters
+ISOLATION_FOREST_N_ESTIMATORS:  int   = 300
+ISOLATION_FOREST_CONTAMINATION: float = 0.05
+ISOLATION_FOREST_RANDOM_STATE:  int   = 42
+ISOLATION_FOREST_N_JOBS:        int   = -1
+
+# Training configuration
+ANOMALY_EMBEDDING_DIM: int        = E5_EMBED_DIM   # 1024-dim E5 space
+ANOMALY_MIN_TRAINING_SAMPLES: int = 5000           # Minimum safe prompts for training
+ANOMALY_TRAINING_BATCH_SIZE: int  = 128            # Embedding batch size during training
+
+# Score normalization — scores outside this percentile window are clipped.
+# Computed automatically after training; changing these does not retrain the model.
+ANOMALY_SCORE_CLIP_PERCENTILE_LOW:  float = 1.0
+ANOMALY_SCORE_CLIP_PERCENTILE_HIGH: float = 99.0
+
+# ---------------------------------------------------------------------------
 # Logging configuration
 # ---------------------------------------------------------------------------
 LOG_LEVEL: str  = os.getenv("AISECOPS_LOG_LEVEL", "INFO")
@@ -136,8 +163,43 @@ LOG_FORMAT: str = (
 )
 
 # ---------------------------------------------------------------------------
-# Device preference
+# Device — auto-detects CUDA at import time; overrideable via env var.
 # ---------------------------------------------------------------------------
-DEVICE: str = os.getenv("AISECOPS_DEVICE", "cpu")
-# Set to "cuda" if a GPU is available:
-#   export AISECOPS_DEVICE=cuda
+def _auto_device() -> str:
+    """
+    Detect the best available compute device.
+
+    Priority: CUDA (any GPU) → CPU
+    Override at any time with the AISECOPS_DEVICE environment variable,
+    e.g.  set AISECOPS_DEVICE=cpu  to force CPU even when a GPU is present.
+    """
+    env_override = os.getenv("AISECOPS_DEVICE")
+    if env_override:
+        return env_override.lower()
+    try:
+        import torch  # noqa: PLC0415
+        if torch.cuda.is_available():
+            return "cuda"
+    except ImportError:
+        pass
+    return "cpu"
+
+
+DEVICE: str = _auto_device()
+
+# ---------------------------------------------------------------------------
+# GPU / AMP (Automatic Mixed Precision) configuration
+# ---------------------------------------------------------------------------
+# Larger mini-batches saturate VRAM and maximise GPU tensor-core throughput.
+# Default 256 is tuned for an RTX 40-series Laptop GPU (8 GB VRAM).
+# Lower to 128 for 6 GB cards; raise to 512+ for A100/H100.
+GPU_EMBEDDING_BATCH_SIZE: int = int(os.getenv("AISECOPS_GPU_BATCH_SIZE", "256"))
+
+# AMP: run the transformer forward pass in float16 on CUDA while keeping
+# FAISS / sklearn inputs in float32.  Gives ~1.5–2× throughput on Tensor Cores
+# with negligible accuracy loss for embedding tasks.
+USE_AMP: bool = os.getenv("AISECOPS_USE_AMP", "1") == "1"
+
+# cuDNN AutoTune: benchmarks conv algorithms on the first forward pass.
+# Optimal for fixed-sequence-length workloads (inference-only).
+CUDNN_BENCHMARK: bool = os.getenv("AISECOPS_CUDNN_BENCHMARK", "1") == "1"

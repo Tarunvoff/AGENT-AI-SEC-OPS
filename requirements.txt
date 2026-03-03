@@ -5,7 +5,12 @@
 # =============================================================================
 
 # --- Core ML & Embedding ---
-torch>=2.2.0
+# CUDA 12.1 build (RTX 30/40-series).  Install with:
+#   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+# For CPU-only:  pip install torch torchvision torchaudio
+torch>=2.5.1
+torchvision>=0.20.1
+torchaudio>=2.5.1
 transformers>=4.40.0
 sentence-transformers>=3.0.0
 accelerate>=0.28.0
@@ -51,6 +56,10 @@ aiofiles>=23.2.1
 tqdm>=4.66.2
 orjson>=3.10.0
 ujson>=5.9.0
+
+# --- Phase 2: Anomaly Detection Engine ---
+scikit-learn>=1.4.0        # IsolationForest anomaly detector
+joblib>=1.4.0              # Model serialisation (save / load .pkl artefacts)
 
 # --- Testing ---
 pytest>=8.2.0
