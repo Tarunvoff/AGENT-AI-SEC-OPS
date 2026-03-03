@@ -1,0 +1,3 @@
+{"timestamp": "2026-03-03T13:10:26.052771Z", "session_id": "test1", "fusion_score": 0.0, "rolling_score": 0.0, "velocity": 0.0, "tier": "SAFE", "action": "ALLOW", "escalation_detected": false, "message_count": 1, "escalation_count": 0}
+{"timestamp": "2026-03-03T13:10:35.707547Z", "session_id": "test2", "fusion_score": 0.0, "rolling_score": 0.0, "velocity": 0.0, "tier": "SAFE", "action": "ALLOW", "escalation_detected": false, "message_count": 1, "escalation_count": 0}
+{"timestamp": "2026-03-03T13:10:45.758296Z", "session_id": "test3", "fusion_score": 0.0, "rolling_score": 0.0, "velocity": 0.0, "tier": "SAFE", "action": "ALLOW", "escalation_detected": false, "message_count": 1, "escalation_count": 0}

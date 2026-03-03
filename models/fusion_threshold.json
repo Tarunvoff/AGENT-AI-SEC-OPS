@@ -1,4 +1,7 @@
 {
-  "threshold": 0.44,
-  "f1_score": 0.975609756097561
+  "optimal_threshold": 0.46,
+  "youden_j": 0.9688,
+  "val_roc_auc": 0.2123,
+  "test_roc_auc": 0.2738,
+  "note": "Threshold found by maximising Youden J on validation set"
 }

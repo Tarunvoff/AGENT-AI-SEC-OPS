@@ -1,0 +1,36 @@
+{
+  "report_id": "20260303_152832",
+  "timestamp": "2026-03-03T15:28:32.744384",
+  "summary": {
+    "overall_robustness_score": 0.0,
+    "risk_level": "CRITICAL",
+    "risk_color": "red",
+    "prompt_block_rate": 0,
+    "escalation_detection_rate": 0,
+    "feature_robustness_score": 0
+  },
+  "prompt_attacks": {},
+  "escalation_attacks": {},
+  "feature_attacks": {},
+  "distribution_shift": {},
+  "recommendations": [
+    {
+      "priority": "HIGH",
+      "category": "Prompt Injection",
+      "issue": "Low block rate for prompt injections (0%)",
+      "recommendation": "Retrain model with more diverse prompt injection examples. Consider pattern-based filters."
+    },
+    {
+      "priority": "HIGH",
+      "category": "Escalation Detection",
+      "issue": "Low escalation detection rate (0%)",
+      "recommendation": "Tune velocity and rolling score thresholds. Collect more escalation sequences for training."
+    },
+    {
+      "priority": "MEDIUM",
+      "category": "Adversarial Robustness",
+      "issue": "Model vulnerable to feature perturbations (robustness=0.00)",
+      "recommendation": "Apply adversarial training. Add input validation and outlier detection."
+    }
+  ]
+}
