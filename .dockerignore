@@ -1,0 +1,13 @@
+.git/
+__pycache__/
+*.pyc
+.venv/
+.env
+experiments/
+archive/
+docs/
+tests/
+examples/
+data/aisecops.db
+data/emb_cache/
+data/threat_memory.index
