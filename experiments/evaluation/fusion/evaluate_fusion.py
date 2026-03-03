@@ -24,11 +24,13 @@ import matplotlib.pyplot as plt
 import sys
 from pathlib import Path
 
-# Add parent directory to path
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# File lives at experiments/evaluation/fusion/ — go up 4 levels to project root
+_ROOT = Path(__file__).parent.parent.parent.parent
+sys.path.insert(0, str(_ROOT))
+sys.path.insert(0, str(_ROOT / "experiments" / "training" / "fusion"))
 
 from fusion_engine.model import FusionMLP
-from fusion_engine.train_fusion import load_dataset, create_dataloaders
+from train_fusion import load_dataset, create_dataloaders  # now in experiments/training/fusion/
 
 
 # Configure logging

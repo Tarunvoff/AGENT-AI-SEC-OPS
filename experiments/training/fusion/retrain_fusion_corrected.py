@@ -47,7 +47,8 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
 # ─── Path setup ────────────────────────────────────────────────────────────────
-sys.path.insert(0, str(Path(__file__).parent))
+# File lives at experiments/training/fusion/ — go up 4 levels to project root
+sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from fusion_engine.model import FusionMLP
 
