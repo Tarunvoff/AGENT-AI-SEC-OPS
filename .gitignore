@@ -63,6 +63,9 @@ data/threat_metadata.json
 models/.cache/
 ~/.cache/huggingface/
 
+# Local model conversions (large binary files, kept local only)
+models/sentiment_local/
+
 # Jupyter / IPython
 .ipynb_checkpoints/
 *.ipynb
