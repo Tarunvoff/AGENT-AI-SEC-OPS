@@ -59,16 +59,22 @@ class SentimentModel:
     """
 
     def __init__(self, device: str = DEVICE) -> None:
+        import pathlib
         self.device = device
         self.model_id = SENTIMENT_MODEL_ID
 
-        logger.info("Loading sentiment tokeniser from %s …", self.model_id)
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+        # Prefer a local safetensors copy (avoids CVE-2025-32434 check in
+        # transformers 5.x when torch < 2.6 and only .bin is cached).
+        _local = pathlib.Path(__file__).parent / "sentiment_local"
+        _source = str(_local) if (_local / "model.safetensors").exists() else self.model_id
+
+        logger.info("Loading sentiment tokeniser from %s …", _source)
+        self.tokenizer = AutoTokenizer.from_pretrained(_source)
 
         logger.info("Loading sentiment model from %s (device=%s) …",
-                    self.model_id, self.device)
+                    _source, self.device)
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            self.model_id
+            _source
         ).to(self.device)
         self.model.eval()
 

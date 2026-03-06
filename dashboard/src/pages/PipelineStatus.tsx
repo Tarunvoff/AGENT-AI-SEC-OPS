@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { GitBranch, RefreshCw, Database, Cpu, CheckCircle, AlertTriangle, XCircle, Clock } from 'lucide-react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { pipelineService } from '@/api'
+import { usePolling } from '@/hooks/usePolling'
 import { mockPipelineStatus } from '@/mock/data'
 import type { PipelineStatus, PipelineComponent } from '@/types'
 import { cn, formatMs, formatRelative, modelStatusColor, formatNumber } from '@/lib/utils'
@@ -18,9 +19,12 @@ export default function PipelineStatus() {
   const [loading, setLoading] = useState(true)
   const [reloading, setReloading] = useState<string | null>(null)
 
-  useEffect(() => {
+  const loadStatus = useCallback(() => {
     pipelineService.getStatus().then(setStatus).catch(() => {}).finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { loadStatus() }, [loadStatus])
+  usePolling(loadStatus, 10000)
 
   const handleReload = async (id: string) => {
     setReloading(id)

@@ -8,7 +8,7 @@ import { formatMs, formatNumber, driftStatusClass } from '@/lib/utils'
 export function TopBar() {
   const { health, metrics, fetchAll } = useSystemStore()
 
-  usePolling(fetchAll, Number(import.meta.env.VITE_POLLING_INTERVAL) || 30000)
+  usePolling(fetchAll, Number(import.meta.env.VITE_POLLING_INTERVAL) || 10000)
 
   useEffect(() => { fetchAll() }, [fetchAll])
 

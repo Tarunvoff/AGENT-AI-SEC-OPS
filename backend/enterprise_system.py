@@ -152,7 +152,9 @@ class EnterpriseSecuritySystem:
         prompt: str,
         session_id: str,
         tenant_id: str,
-        context: Optional[list] = None
+        context: Optional[list] = None,
+        llm_model: Optional[str] = None,
+        system_prompt_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Analyze prompt with tenant-specific policies.
@@ -162,6 +164,8 @@ class EnterpriseSecuritySystem:
             session_id: Session identifier
             tenant_id: Tenant identifier
             context: Conversation history
+            llm_model: Optional Ollama model override for this request.
+            system_prompt_override: Optional LLM system prompt override.
         
         Returns:
             Analysis result with tenant-specific policies applied
@@ -181,8 +185,20 @@ class EnterpriseSecuritySystem:
         tenant_log = self.tenant_manager.get_log_path(tenant_id, str(original_log))
         self.system.intelligence.soc_logger.log_file = Path(tenant_log)
         
+        # Build tenant config — merges output security policy and LLM overrides
+        tenant_config: Dict[str, Any] = {
+            "output_security": tenant.get("output_security_policy", {}),
+        }
+        if llm_model:
+            tenant_config["llm_model"] = llm_model
+        if system_prompt_override:
+            tenant_config["system_prompt_override"] = system_prompt_override
+
         # Analyze
-        result = self.system.analyze_prompt(prompt, session_id, context)
+        result = self.system.analyze_prompt(
+            prompt, session_id, context,
+            tenant_config=tenant_config,
+        )
         
         # Apply tenant-specific tier and action
         policy_result = self.tenant_policy.apply_policy(

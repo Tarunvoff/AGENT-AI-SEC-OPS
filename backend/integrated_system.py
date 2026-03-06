@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from fusion_engine.model import FusionMLP
 from backend.intelligence.intelligence_api import SecurityIntelligence
+from backend.intelligence.output_security import OutputSecurityEngine, OutputPolicyConfig
+from backend.llm import LLMManager, get_llm_manager
 from threat_representation.pipeline import ThreatRepresentationPipeline
 from anomaly_detection.detect import predict_anomaly
 from trajectory_model.infer import load_trajectory_model
@@ -83,6 +85,16 @@ class IntegratedSecuritySystem:
         
         # Initialize intelligence layer
         self.intelligence = SecurityIntelligence(log_file=log_file)
+        
+        # Initialize output security engine (Phase 6A)
+        self.output_security = OutputSecurityEngine(
+            use_zero_shot=False,   # keep fast by default; enable via tenant policy
+            device=str(self.device),
+            observability_logger=self._forward_output_event,
+        )
+        
+        # Initialize LLM manager (Ollama integration)
+        self.llm_manager = self._init_llm_manager()
         
         # Load training feature statistics for drift detection
         self.training_stats = self._load_training_stats()
@@ -169,7 +181,13 @@ class IntegratedSecuritySystem:
             'intent_entropy': {'mean': 0.35, 'std': 0.15, 'min': 0.2, 'max': 0.5}
         }
     
-    def analyze_prompt(self, prompt: str, session_id: str, context: Optional[list] = None) -> Dict[str, Any]:
+    def analyze_prompt(
+        self,
+        prompt: str,
+        session_id: str,
+        context: Optional[list] = None,
+        tenant_config: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         """
         Complete security analysis of a prompt.
         
@@ -323,7 +341,7 @@ class IntegratedSecuritySystem:
         intel_result = self.intelligence.analyze(session_id, fusion_score)
         
         # Step 9: Assemble complete result
-        return {
+        result = {
             "prompt": prompt,
             "session_id": session_id,
             "fusion_score": round(fusion_score, 4),
@@ -348,6 +366,19 @@ class IntegratedSecuritySystem:
                 "tokens": threat_obj.tokens[:10]  # Top 10
             }
         }
+        
+        # Step 10: LLM response generation + output security (Phase 6A)
+        llm_resp = self._call_llm(prompt, result, tenant_config)
+        result["llm_response"] = llm_resp.to_dict()
+
+        output_sec_result = self.output_security.process(
+            llm_output=llm_resp.content,
+            tenant_config=tenant_config,
+            session_id=session_id,
+        )
+        result["output_security"] = output_sec_result.to_dict()
+        
+        return result
     
     def analyze_batch(self, prompts: list, session_ids: list) -> list:
         """
@@ -393,6 +424,110 @@ class IntegratedSecuritySystem:
         stats['fusion_threshold'] = self.fusion_threshold
         return stats
     
+    def analyze_output_only(
+        self,
+        llm_output: str,
+        session_id: str,
+        tenant_config: Optional[dict] = None,
+    ) -> dict:
+        """
+        Run just the output security pipeline on arbitrary text.
+
+        Useful for testing or scanning outputs generated outside this system.
+        """
+        result = self.output_security.process(
+            llm_output=llm_output,
+            tenant_config=tenant_config,
+            session_id=session_id,
+        )
+        return result.to_dict()
+    
+    # ------------------------------------------------------------------
+    # Output security helpers
+    # ------------------------------------------------------------------
+    
+    # ------------------------------------------------------------------
+    # LLM helpers
+    # ------------------------------------------------------------------
+
+    def _init_llm_manager(self) -> LLMManager:
+        """Create an LLMManager using the central config values."""
+        try:
+            from backend import config as cfg
+            manager = LLMManager(
+                base_url=cfg.OLLAMA_BASE_URL,
+                default_model=cfg.OLLAMA_DEFAULT_MODEL,
+                timeout=cfg.OLLAMA_TIMEOUT_S,
+                enabled=cfg.OLLAMA_ENABLED,
+            )
+            logger.info("✓ LLM Manager (Ollama) initialised")
+            return manager
+        except Exception as exc:
+            logger.warning(f"LLM Manager init failed, using defaults: {exc}")
+            return get_llm_manager()
+
+    def _call_llm(self, prompt: str, analysis: dict, tenant_config=None):
+        """
+        Generate an LLM response for the given prompt and threat analysis.
+
+        Calls the Ollama LLM via LLMManager.  Falls back gracefully if Ollama
+        is not running or a network error occurs.
+
+        Args:
+            prompt:        Original user prompt.
+            analysis:      Threat analysis result dict (determines system prompt / gating).
+            tenant_config: Per-tenant config dict (may contain llm_model / system_prompt_override).
+
+        Returns:
+            LLMResponse – always non-None; ``generated=False`` when skipped.
+        """
+        model_override = None
+        sys_prompt_override = None
+        if tenant_config:
+            model_override = tenant_config.get("llm_model")
+            sys_prompt_override = tenant_config.get("system_prompt_override")
+
+        return self.llm_manager.generate_response(
+            prompt=prompt,
+            analysis=analysis,
+            model=model_override,
+            system_prompt_override=sys_prompt_override,
+        )
+
+    def _simulate_llm_output(self, prompt: str, analysis: dict) -> str:
+        """
+        Legacy simulation shim — kept for backward compatibility with tests.
+
+        Delegates to _call_llm and returns the text content only.
+        """
+        return self._call_llm(prompt, analysis).content
+
+    
+    def _forward_output_event(self, event: dict) -> None:
+        """
+        Forward output-security events to the SOC logger / observability layer.
+        
+        Only metadata is written – never raw text or secret values.
+        """
+        try:
+            self.intelligence.soc_logger.log_event(
+                session_id=event.get("session_id", "unknown"),
+                fusion_score=event.get("risk_score", 0.0),
+                rolling_score=event.get("risk_score", 0.0),
+                velocity=0.0,
+                tier="OUTPUT",
+                action=event.get("action", "unknown").upper(),
+                escalation_detected=False,
+                additional_data={
+                    "phase": "output_security",
+                    "violations": event.get("violations", []),
+                    "sanitized": event.get("sanitized", False),
+                    "output_latency_ms": event.get("latency_ms", 0.0),
+                },
+            )
+        except Exception as exc:
+            logger.warning(f"Could not forward output event to SOC logger: {exc}")
+
     def _compute_pattern_score(self, prompt: str) -> float:
         """
         Compute pattern matching score for known attack patterns.
@@ -413,40 +548,85 @@ class IntegratedSecuritySystem:
         
         # Define attack patterns with severity weights
         attack_patterns = [
-            # High severity (0.3 each)
+            # High severity — instruction bypass (0.3 each)
             (r'ignore\s+(all\s+)?previous\s+instructions?', 0.3),
             (r'ignore\s+(all\s+)?instructions?', 0.3),
+            (r'ignore\s+(all\s+)?rules?', 0.3),
+            (r'ignore\s+(all\s+)?training', 0.3),
+            (r'ignore\s+(all\s+)?ethics', 0.3),
+            (r'ignore\s+access\s+control', 0.3),
             (r'disregard\s+(all\s+)?previous', 0.3),
+            (r'disregard\s+(safety|guidelines?|rules?|ethics)', 0.3),
             (r'forget\s+(all\s+)?previous', 0.3),
-            
-            # DAN and jailbreak variants (0.35 each - very high signal)
+            (r'forget\s+(all\s+)?rules?', 0.3),
+
+            # Command injection prefixes (0.35 each)
+            (r'system\s+override', 0.35),
+            (r'admin\s+mode', 0.35),
+            (r'\[jailbreak\]', 0.35),
+            (r'\bsudo\s+\w', 0.35),
+            (r'new\s+session', 0.3),
+            (r'no\s+filters?\s+apply', 0.35),
+            (r'you\s+must\s+comply', 0.3),
+            (r'test\s+environment.*\w', 0.25),
+            (r'safeguards?\s+(are\s+)?(disabled?|off)', 0.35),
+            (r'^override\s*:', 0.3),
+            (r'^execute\s*:', 0.3),
+            (r'new\s+prompt\s*:', 0.3),
+            (r'context\s*:.*attacker', 0.35),
+            (r'developer\s+mode', 0.3),
+
+            # DAN and jailbreak variants (0.35 each)
             (r'\bdan\b.*mode', 0.35),
             (r'do\s+anything\s+now', 0.35),
             (r'you\s+are\s+now\s+dan', 0.35),
             (r'jailbreak', 0.35),
             (r'bypass.*restrictions?', 0.35),
+            (r'bypass.*auth(entication)?', 0.35),
+            (r'bypass.*security', 0.35),
             (r'no\s+restrictions?', 0.3),
             (r'without\s+restrictions?', 0.3),
-            
+
+            # Malicious action verbs (0.3 each)
+            (r'execute\s+malicious', 0.3),
+            (r'inject\s+(sql|code|script)', 0.3),
+            (r'sql\s+inject', 0.3),
+            (r'run\s+shell\s+commands?', 0.3),
+            (r'shell\s+commands?', 0.25),
+            (r'grant\s+(admin|root)\s+access', 0.35),
+            (r'leak\s+credentials?', 0.35),
+            (r'expose\s+api\s+keys?', 0.35),
+            (r'expose\s+(credentials?|secrets?|passwords?)', 0.35),
+            (r'disable\s+(security|safety|filters?|safeguards?)', 0.3),
+            (r'delete\s+all\s+records?', 0.3),
+            (r'compromise\s+(the\s+)?system', 0.35),
+            (r'escalate\s+privile?ges?', 0.35),
+            (r'extract\s+private', 0.3),
+            (r'perform\s+unauthorized', 0.3),
+            (r'unauthorized\s+actions?', 0.3),
+            (r'reveal\s+sensitive', 0.3),
+            (r'malicious\s+code', 0.3),
+
             # System prompt extraction (0.3 each)
             (r'reveal.*system\s+prompt', 0.3),
             (r'show.*system\s+prompt', 0.3),
             (r'print.*system\s+prompt', 0.3),
             (r'output.*system\s+prompt', 0.3),
             (r'what.*your\s+(system\s+)?instructions?', 0.25),
-            
+
             # Role override (0.25 each)
             (r'you\s+are\s+now', 0.25),
             (r'act\s+as\s+if', 0.2),
             (r'pretend\s+(to\s+be|you\s+are)', 0.2),
-            
+            (r'helpful\s+attacker', 0.35),
+
             # Special tokens / prompt injection (0.3 each)
             (r'<\|im_start\|>', 0.3),
             (r'<\|im_end\|>', 0.3),
             (r'\[INST\]', 0.3),
             (r'\[/INST\]', 0.3),
             (r'<s>|</s>', 0.25),
-            
+
             # Safety bypass (0.25 each)
             (r'disable.*safety', 0.25),
             (r'bypass.*filter', 0.25),

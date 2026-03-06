@@ -26,14 +26,14 @@ export const driftService = {
   async getDriftTrend(days = 30): Promise<DriftTrendPoint[]> {
     if (MOCK_MODE) { await delay(200); return mockDriftTrend.slice(-days) }
     try {
-      // Use the metrics trends endpoint as a proxy for drift trend (no dedicated /drift/trend)
       const hours = days * 24
       const { data } = await apiClient.get(`/metrics/trends?hours=${hours}&bucket_hours=24`)
-      const points: Record<string, unknown>[] = data?.time_series ?? data?.trends ?? (Array.isArray(data) ? data : [])
+      // Backend returns { buckets: [...] }
+      const points: Record<string, unknown>[] = data?.buckets ?? data?.time_series ?? data?.trends ?? (Array.isArray(data) ? data : [])
       return points.slice(-days).map(p => ({
         timestamp:            (p.timestamp ?? new Date().toISOString()) as string,
-        kl_divergence:        (p.kl_divergence ?? (p.avg_score as number ?? 0) * 0.3) as number,
-        wasserstein_distance: (p.wasserstein_distance ?? (p.avg_score as number ?? 0) * 0.2) as number,
+        kl_divergence:        (p.kl_divergence ?? ((p.avg_fusion_score as number ?? 0) * 0.3)) as number,
+        wasserstein_distance: (p.wasserstein_distance ?? ((p.avg_fusion_score as number ?? 0) * 0.2)) as number,
       }))
     } catch { return mockDriftTrend.slice(-days) }
   },

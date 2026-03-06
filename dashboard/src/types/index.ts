@@ -223,3 +223,84 @@ export interface SystemHealth {
   requests_per_minute: number
   active_incidents: number
 }
+
+// ─── Secure Chat (LLM Runtime Pipeline) ──────────────────────────────────────
+
+export interface LatencyBreakdown {
+  prefilter_ms:       number
+  analysis_ms:        number
+  llm_ms:             number
+  output_security_ms: number
+  total_ms:           number
+}
+
+export interface OutputSecurityResult {
+  action:     'allow' | 'sanitize' | 'block' | string
+  sanitized:  boolean
+  risk_score: number
+  violations: string[]
+}
+
+export interface SecureChatResponse {
+  prompt:               string
+  response:             string
+  tier:                 ThreatTier
+  fusion_score:         number
+  recommended_action:   RecommendedAction
+  llm_called:           boolean
+  model:                string
+  session_id:           string
+  prefilter_triggered:  boolean
+  prefilter_reason:     string | null
+  prefilter_violations: string[]
+  output_security:      OutputSecurityResult
+  threat_features:      Record<string, number>
+  escalation_detected:  boolean
+  rolling_score:        number
+  velocity:             number
+  latency:              LatencyBreakdown
+  llm_skip_reason?:     string | null
+}
+
+export interface ChatMessage {
+  id:        string
+  role:      'user' | 'assistant'
+  content:   string
+  timestamp: string
+  telemetry?: SecureChatResponse   // populated for assistant messages
+}
+
+export type PipelineStageStatus = 'idle' | 'running' | 'passed' | 'blocked' | 'skipped'
+
+export interface PipelineStage {
+  id:         string
+  label:      string
+  latency_ms: number
+  status:     PipelineStageStatus
+  detail?:    string
+}
+
+// ─── Agent Pipeline Tasks ─────────────────────────────────────────────────────
+
+export type TaskStatus =
+  | 'planning'
+  | 'researching'
+  | 'writing'
+  | 'reviewing'
+  | 'done'
+  | 'failed'
+
+export interface AgentTask {
+  id: string
+  status: TaskStatus
+  request: string
+  plan: string | null
+  research: string | null
+  draft: string | null
+  review_feedback: string | null
+  final_output: string | null
+  error: string | null
+  revision_count: number
+  created_at: string
+  updated_at: string
+}

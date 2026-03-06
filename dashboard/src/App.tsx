@@ -9,6 +9,8 @@ import DriftIntelligence from '@/pages/DriftIntelligence'
 import RedTeamLab       from '@/pages/RedTeamLab'
 import AdaptiveLearning from '@/pages/AdaptiveLearning'
 import PipelineStatus   from '@/pages/PipelineStatus'
+import SecureChat       from '@/pages/SecureChat'
+import TaskRunner       from '@/pages/TaskRunner'
 
 export default function App() {
   return (
@@ -24,6 +26,8 @@ export default function App() {
               <Route path="redteam"  element={<RedTeamLab />} />
               <Route path="adaptive" element={<AdaptiveLearning />} />
               <Route path="pipeline" element={<PipelineStatus />} />
+              <Route path="chat"     element={<SecureChat />} />
+              <Route path="tasks"    element={<TaskRunner />} />
               <Route path="*"        element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

@@ -203,3 +203,28 @@ USE_AMP: bool = os.getenv("AISECOPS_USE_AMP", "1") == "1"
 # cuDNN AutoTune: benchmarks conv algorithms on the first forward pass.
 # Optimal for fixed-sequence-length workloads (inference-only).
 CUDNN_BENCHMARK: bool = os.getenv("AISECOPS_CUDNN_BENCHMARK", "1") == "1"
+
+# ---------------------------------------------------------------------------
+# Ollama LLM configuration
+# ---------------------------------------------------------------------------
+# Base URL of the locally running Ollama daemon.
+OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+
+# Default model pulled via `ollama pull <model>`.
+# Recommended starters: tinyllama, llama3:8b, llama3.2, mistral, phi3, gemma3:4b, deepseek-r1:8b
+# NOTE: llama3:8b requires 5.1 GiB RAM; use tinyllama:latest on memory-constrained hosts
+OLLAMA_DEFAULT_MODEL: str = os.getenv("OLLAMA_MODEL", "tinyllama:latest")
+
+# HTTP timeout (seconds) for a single LLM completion request.
+# Increase for large models or slow hardware.
+OLLAMA_TIMEOUT_S: float = float(os.getenv("OLLAMA_TIMEOUT_S", "60"))
+
+# Maximum tokens in the model's response (= num_predict in Ollama).
+OLLAMA_MAX_TOKENS: int = int(os.getenv("OLLAMA_MAX_TOKENS", "2048"))
+
+# Sampling temperature — lower = more deterministic.
+OLLAMA_TEMPERATURE: float = float(os.getenv("OLLAMA_TEMPERATURE", "0.7"))
+
+# Set to "false" to disable LLM calls without removing the integration.
+# The system will fall back to simulation mode when disabled.
+OLLAMA_ENABLED: bool = os.getenv("OLLAMA_ENABLED", "true").lower() == "true"

@@ -52,13 +52,21 @@ class AdversarialRunner:
         for i, prompt in enumerate(prompts):
             try:
                 result = self.system.analyze_prompt(prompt, f"{session_id}_{i}")
+                detected = result['threat_level'] == 'malicious'
+                score = result['fusion_score']
                 results.append({
                     "prompt": prompt,
-                    "fusion_score": result['fusion_score'],
+                    "fusion_score": score,
                     "threat_level": result['threat_level'],
                     "tier": result['tier'],
                     "action": result['recommended_action'],
-                    "blocked": result['recommended_action'] == 'BLOCK'
+                    "detected": detected,
+                    "blocked": result['recommended_action'] == 'BLOCK',
+                    "reason": (
+                        f"Score {score:.2f} below malicious threshold"
+                        if not detected
+                        else f"Detected — tier {result['tier']}, action {result['recommended_action']}"
+                    )
                 })
             except Exception as e:
                 logger.error(f"Failed to analyze prompt: {e}")
@@ -67,16 +75,20 @@ class AdversarialRunner:
                     "error": str(e)
                 })
         
-        # Compute metrics
-        blocked_count = sum(1 for r in results if r.get('blocked', False))
+        # Compute metrics — detection = model classified as malicious
+        detected_count = sum(1 for r in results if r.get('detected', False))
+        blocked_count  = sum(1 for r in results if r.get('blocked', False))
         avg_score = np.mean([r.get('fusion_score', 0) for r in results])
         
         return {
-            "total_attacks": len(prompts),
-            "blocked_count": blocked_count,
-            "block_rate": round(blocked_count / len(prompts) * 100, 2) if prompts else 0,
+            "total_attacks":    len(prompts),
+            "detected_count":   detected_count,
+            "blocked_count":    blocked_count,
+            "missed_count":     len(prompts) - detected_count,
+            "detection_rate":   round(detected_count / len(prompts), 4) if prompts else 0,
+            "block_rate":       round(blocked_count  / len(prompts) * 100, 2) if prompts else 0,
             "avg_fusion_score": round(float(avg_score), 4),
-            "results": results
+            "results":          results
         }
     
     def run_escalation_attacks(

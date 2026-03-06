@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { BrainCircuit, RefreshCw, TrendingUp, TrendingDown, Target, Clock, Activity } from 'lucide-react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { MetricSkeleton } from '@/components/ui/Skeleton'
 import { adaptiveService } from '@/api'
+import { usePolling } from '@/hooks/usePolling'
 import { mockAdaptiveMetrics } from '@/mock/data'
 import type { AdaptiveMetrics } from '@/types'
 import { cn, formatPercent } from '@/lib/utils'
@@ -17,9 +18,12 @@ export default function AdaptiveLearning() {
   const [progress, setProgress] = useState(0)
   const [jobId, setJobId]       = useState<string | null>(null)
 
-  useEffect(() => {
+  const loadMetrics = useCallback(() => {
     adaptiveService.getMetrics().then(setMetrics).catch(() => {}).finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { loadMetrics() }, [loadMetrics])
+  usePolling(loadMetrics, 20000)
 
   useEffect(() => {
     if (!jobId) return

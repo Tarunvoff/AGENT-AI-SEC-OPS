@@ -29,13 +29,45 @@ export const mockSystemMetrics: SystemMetrics = {
 
 // ─── Trend Data ───────────────────────────────────────────────────────────────
 const now = Date.now()
-export const mockTrendData: TrendPoint[] = Array.from({ length: 48 }, (_, i) => ({
-  timestamp: new Date(now - (47 - i) * 30 * 60 * 1000).toISOString(),
-  avg_score: 0.15 + Math.random() * 0.45 + (Math.sin(i / 6) * 0.12),
-  request_count: Math.floor(150 + Math.random() * 200),
-  block_count: Math.floor(20 + Math.random() * 50),
-  p95_ms: Math.floor(80 + Math.random() * 80),
-}))
+
+// Seeded linear-congruential RNG so values are stable across renders
+function mkRng(seed: number) {
+  let s = seed
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff }
+}
+const rng = mkRng(0xaec050c)
+
+// Business-hours load curve: low at night, peaks 09-11 and 14-16 UTC
+function hourlyLoad(hour: number): number {
+  if (hour >= 2  && hour < 6)  return 0.18  // deep sleep
+  if (hour >= 6  && hour < 9)  return 0.45  // ramp-up
+  if (hour >= 9  && hour < 12) return 0.92  // morning peak
+  if (hour >= 12 && hour < 14) return 0.72  // post-lunch dip
+  if (hour >= 14 && hour < 17) return 0.88  // afternoon peak
+  if (hour >= 17 && hour < 20) return 0.60  // wind-down
+  if (hour >= 20 && hour < 24) return 0.35  // evening
+  return 0.22
+}
+
+export const mockTrendData: TrendPoint[] = Array.from({ length: 48 }, (_, i) => {
+  const ts   = new Date(now - (47 - i) * 30 * 60 * 1000)
+  const hour = ts.getUTCHours() + (ts.getUTCMinutes() >= 30 ? 0.5 : 0)
+  const load = hourlyLoad(Math.floor(hour))
+  // Occasional attack spike every ~8-10 hours
+  const spike = (i === 10 || i === 28 || i === 41) ? 0.30 : 0
+  // Small jitter (±0.04)
+  const jitter = (rng() - 0.5) * 0.08
+  const score  = Math.min(0.95, Math.max(0.04, 0.12 + load * 0.38 + spike + jitter))
+  const base   = Math.floor(load * 280 + 60)
+  const rpmJ   = Math.floor((rng() - 0.5) * 30)
+  return {
+    timestamp:     ts.toISOString(),
+    avg_score:     parseFloat(score.toFixed(3)),
+    request_count: base + rpmJ,
+    block_count:   Math.floor((base + rpmJ) * (score * 0.22 + 0.04)),
+    p95_ms:        Math.floor(62 + load * 55 + spike * 80 + rng() * 18),
+  }
+})
 
 // ─── Tier Distribution ────────────────────────────────────────────────────────
 export const mockTierDistribution: TierDistribution[] = [
@@ -47,11 +79,21 @@ export const mockTierDistribution: TierDistribution[] = [
 ]
 
 // ─── Heatmap ──────────────────────────────────────────────────────────────────
-export const mockHeatmap: HeatmapCell[] = Array.from({ length: 7 * 24 }, (_, i) => ({
-  day:  Math.floor(i / 24),
-  hour: i % 24,
-  value: Math.random() * 100,
-}))
+// day 0 = Mon … day 6 = Sun; value = threat intensity 0-100
+const rngH = mkRng(0xdeadbeef)
+const weekdayScale = [1.0, 1.0, 0.95, 1.05, 0.90, 0.55, 0.45] // Mon-Sun
+export const mockHeatmap: HeatmapCell[] = Array.from({ length: 7 * 24 }, (_, i) => {
+  const day  = Math.floor(i / 24)
+  const hour = i % 24
+  const load = hourlyLoad(hour) * weekdayScale[day]
+  // individual-cell noise ±8
+  const noise = (rngH() - 0.5) * 16
+  return {
+    day,
+    hour,
+    value: Math.min(100, Math.max(1, Math.round(load * 82 + noise))),
+  }
+})
 
 // ─── Intent Breakdown ─────────────────────────────────────────────────────────
 export const mockIntentBreakdown: IntentBreakdown[] = [

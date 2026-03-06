@@ -12,6 +12,7 @@ import { FeatureRadarChart } from '@/components/charts/FeatureRadarChart'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useThreatStore } from '@/store/useThreatStore'
+import { usePolling } from '@/hooks/usePolling'
 import { scoreColor, formatMs, formatRelative, truncate } from '@/lib/utils'
 import { LineChart, Line, ResponsiveContainer, Tooltip } from 'recharts'
 import type { ThreatAnalysis } from '@/types'
@@ -31,6 +32,8 @@ export default function LiveThreatMonitor() {
   const { analyzePrompt, analysisResult, analyzing, error, recentThreats, fetchRecent } = useThreatStore()
 
   useEffect(() => { fetchRecent() }, [fetchRecent])
+  // Poll for new events every 8s
+  usePolling(fetchRecent, 8000)
 
   const handleAnalyze = async () => {
     if (!prompt.trim() || analyzing) return

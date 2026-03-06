@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import {
   TrendingUp, Zap, Users, Clock, Shield, Activity, Target, BarChart2
@@ -13,6 +13,7 @@ import { FeatureRadarChart } from '@/components/charts/FeatureRadarChart'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { MetricSkeleton, CardSkeleton } from '@/components/ui/Skeleton'
 import { useSystemStore } from '@/store/useSystemStore'
+import { usePolling } from '@/hooks/usePolling'
 import { healthService } from '@/api'
 import { formatMs, formatPercent } from '@/lib/utils'
 import type { TrendPoint, TierDistribution, HeatmapCell, IntentBreakdown, ModelLatency } from '@/types'
@@ -22,7 +23,7 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.4 } } }
 
 export default function CommandCenter() {
-  const { metrics, loading: sysLoading } = useSystemStore()
+  const { metrics, loading: sysLoading, fetchAll } = useSystemStore()
   const [trends, setTrends]     = useState<TrendPoint[]>(mockTrendData)
   const [tiers, setTiers]       = useState<TierDistribution[]>(mockTierDistribution)
   const [heatmap, setHeatmap]   = useState<HeatmapCell[]>(mockHeatmap)
@@ -30,23 +31,25 @@ export default function CommandCenter() {
   const [latency, setLatency]   = useState<ModelLatency[]>(mockModelLatencies)
   const [chartLoading, setChartLoading] = useState(true)
 
-  useEffect(() => {
-    async function load() {
-      setChartLoading(true)
-      try {
-        const [t, d, h, i, l] = await Promise.all([
-          healthService.getTrends(24),
-          healthService.getTierDistribution(),
-          healthService.getHeatmap(),
-          healthService.getIntentBreakdown(),
-          healthService.getModelLatencies(),
-        ])
-        setTrends(t); setTiers(d); setHeatmap(h); setIntents(i); setLatency(l)
-      } catch { /* use mock */ }
-      finally { setChartLoading(false) }
-    }
-    load()
+  const loadCharts = useCallback(async () => {
+    try {
+      const [t, d, h, i, l] = await Promise.all([
+        healthService.getTrends(24),
+        healthService.getTierDistribution(),
+        healthService.getHeatmap(),
+        healthService.getIntentBreakdown(),
+        healthService.getModelLatencies(),
+      ])
+      setTrends(t); setTiers(d); setHeatmap(h); setIntents(i); setLatency(l)
+    } catch { /* keep existing */ }
+    finally { setChartLoading(false) }
   }, [])
+
+  useEffect(() => { loadCharts() }, [loadCharts])
+
+  // Refresh charts every 15s, KPIs via store every 10s
+  usePolling(loadCharts, 15000)
+  usePolling(fetchAll, 10000)
 
   return (
     <div>

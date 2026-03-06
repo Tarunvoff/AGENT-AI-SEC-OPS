@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { Activity, Cpu, RefreshCw, CheckCircle, AlertTriangle, XCircle } from 'lucide-react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -7,6 +7,7 @@ import { DriftTrendChart } from '@/components/charts/DriftChart'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { driftService } from '@/api'
+import { usePolling } from '@/hooks/usePolling'
 import { mockDriftMetrics, mockDriftTrend, mockModelVersions } from '@/mock/data'
 import type { DriftMetrics, DriftTrendPoint, ModelVersion } from '@/types'
 import { cn } from '@/lib/utils'
@@ -24,12 +25,17 @@ export default function DriftIntelligence() {
   const [swapping, setSwapping] = useState<string | null>(null)
   const [loading, setLoading]   = useState(true)
 
-  useEffect(() => {
+  const loadData = useCallback(() => {
     Promise.all([driftService.getDriftMetrics(), driftService.getDriftTrend(), driftService.getModelVersions()])
       .then(([d, t, v]) => { setDrift(d); setTrend(t); setVersions(v) })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { loadData() }, [loadData])
+
+  // Auto-refresh drift every 20s
+  usePolling(loadData, 20000)
 
   const handleHotSwap = async (version: string) => {
     setSwapping(version)

@@ -8,11 +8,15 @@ import logging
 from typing import Optional, List
 from contextlib import asynccontextmanager
 
+import asyncio
+import json as _json
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from backend.enterprise_system import EnterpriseSecuritySystem
+from backend.pipeline.secure_pipeline import SecurePipeline
 
 # Configure logging
 logging.basicConfig(
@@ -23,18 +27,53 @@ logger = logging.getLogger(__name__)
 
 # Global system instance
 enterprise_system: Optional[EnterpriseSecuritySystem] = None
+secure_pipeline:   Optional[SecurePipeline]           = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager."""
-    global enterprise_system
+    global enterprise_system, secure_pipeline
     
     # Startup
     logger.info("Starting Enterprise Security System...")
     try:
         enterprise_system = EnterpriseSecuritySystem(enable_scheduler=False)
-        logger.info("System ready")
+        # Wire the already-initialised integrated system into the pipeline
+        # so we don't pay model-load cost twice.
+        secure_pipeline = SecurePipeline(system=enterprise_system.system)
+        logger.info("System ready — SecurePipeline active")
+
+        # ── Proactive Ollama model check ──────────────────────────────────────
+        # Run this after startup so the server still starts even if Ollama is down.
+        try:
+            llm_mgr = enterprise_system.system.llm_manager
+            health  = llm_mgr.check_health()
+            if not health.get("connected"):
+                logger.warning(
+                    "⚠  Ollama is not reachable at startup (%s). "
+                    "LLM features will be unavailable until Ollama is running. "
+                    "Start it with:  ollama serve",
+                    health.get("base_url", ""),
+                )
+            else:
+                default_model = llm_mgr.default_model
+                available     = {m.get("name", "") for m in (llm_mgr.list_models() or [])}
+                # Ollama name-matching: "llama3:8b" may be listed as-is or as "llama3:8b"
+                if default_model not in available and not any(
+                    default_model.split(":")[0] in name for name in available
+                ):
+                    logger.warning(
+                        "⚠  Default model '%s' is not in your local Ollama library. "
+                        "Available: %s.  Pull it with:  ollama pull %s",
+                        default_model,
+                        sorted(available) or "(none)",
+                        default_model,
+                    )
+                else:
+                    logger.info("✓  Ollama model '%s' is available", default_model)
+        except Exception as _llm_check_err:
+            logger.warning("LLM health check at startup failed: %s", _llm_check_err)
     except Exception as e:
         logger.error(f"Failed to initialize system: {e}", exc_info=True)
         raise
@@ -65,6 +104,7 @@ app.add_middleware(
 )
 
 
+
 # =============================================================================
 # Request/Response Models
 # =============================================================================
@@ -74,6 +114,10 @@ class AnalyzeRequest(BaseModel):
     session_id: str = Field(..., description="Session identifier")
     tenant_id: str = Field(..., description="Tenant identifier")
     context: Optional[List[str]] = Field(None, description="Conversation history")
+    # LLM integration options
+    generate_response: bool = Field(False, description="Generate LLM response after analysis")
+    llm_model: Optional[str] = Field(None, description="Override Ollama model for this request")
+    system_prompt: Optional[str] = Field(None, description="Custom system prompt for the LLM")
 
 
 class AnalyzeResponse(BaseModel):
@@ -89,6 +133,8 @@ class AnalyzeResponse(BaseModel):
     velocity: float
     features: dict
     threat_object: dict
+    output_security: Optional[dict] = None
+    llm_response: Optional[dict] = None
 
 
 class TenantCreateRequest(BaseModel):
@@ -128,6 +174,73 @@ class RedTeamRequest(BaseModel):
     include_drift_tests: bool = True
 
 
+# ── Secure Chat (full pipeline with telemetry) ────────────────────────────────
+
+class SecureChatRequest(BaseModel):
+    prompt:     str           = Field(..., description="User message")
+    session_id: str           = Field(..., description="Session identifier")
+    tenant_id:  str           = Field(..., description="Tenant identifier")
+    context:    Optional[List[str]] = Field(None, description="Prior conversation turns")
+    model:      Optional[str] = Field(None, description="Ollama model override")
+    system_prompt: Optional[str] = Field(None, description="LLM system prompt override")
+
+
+class LatencyBreakdown(BaseModel):
+    prefilter_ms:      float
+    analysis_ms:       float
+    llm_ms:            float
+    output_security_ms: float
+    total_ms:          float
+
+
+class SecureChatResponse(BaseModel):
+    prompt:               str
+    response:             str
+    tier:                 str
+    fusion_score:         float
+    recommended_action:   str
+    llm_called:           bool
+    model:                str
+    session_id:           str
+    prefilter_triggered:  bool
+    prefilter_reason:     Optional[str]
+    prefilter_violations: List[str]
+    output_security:      dict
+    threat_features:      dict
+    escalation_detected:  bool
+    rolling_score:        float
+    velocity:             float
+    latency:              LatencyBreakdown
+    llm_skip_reason:      Optional[str] = None
+
+
+class ChatMessage(BaseModel):
+    role: str = Field(..., description="'user' or 'assistant'")
+    content: str = Field(..., description="Message content")
+
+
+class ChatRequest(BaseModel):
+    messages: List[ChatMessage] = Field(..., description="Conversation turns")
+    session_id: str = Field(..., description="Session identifier")
+    tenant_id: str = Field(..., description="Tenant identifier")
+    model: Optional[str] = Field(None, description="Ollama model override")
+    system_prompt: Optional[str] = Field(None, description="System prompt override")
+    temperature: float = Field(0.7, ge=0.0, le=2.0, description="Sampling temperature")
+
+
+class ChatResponse(BaseModel):
+    session_id: str
+    tenant_id: str
+    user_message: str
+    assistant_message: str
+    model: str
+    threat_analysis: dict
+    output_security: dict
+    llm_response: dict
+    safe_to_show: bool
+    latency_ms: float
+
+
 # =============================================================================
 # Health & Status
 # =============================================================================
@@ -144,13 +257,50 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint."""
+    """Health check endpoint — enriched for dashboard TopBar."""
+    import time as _time
     if enterprise_system is None:
         raise HTTPException(status_code=503, detail="System not initialized")
-    
+
+    # Drift status
+    try:
+        drift_result = enterprise_system.detect_drift()
+        kl = drift_result.get('kl_divergence', 0.0)
+        drifted = drift_result.get('drift_detected', False)
+        drift_status = 'STABLE' if not drifted else ('CRITICAL_DRIFT' if kl > 0.25 else 'DRIFT_DETECTED')
+    except Exception:
+        drift_status = 'STABLE'
+
+    # Metrics for latency / rpm / block_rate
+    try:
+        metrics = enterprise_system.get_metrics(hours=1)
+        rpm = round((metrics.get('requests_per_hour', 0) or 0) / 60, 2)
+        block_rate = round((metrics.get('block_rate_percent', 0) or 0) / 100, 4)
+        fs = metrics.get('fusion_score_stats') or {}
+        avg_latency = round(fs.get('mean', 0) * 1000 if fs.get('mean', 0) < 1 else 0, 1)
+    except Exception:
+        rpm = 0.0
+        block_rate = 0.0
+        avg_latency = 0.0
+
+    # Uptime from performance tracker
+    try:
+        perf = enterprise_system.performance_tracker.get_summary()
+        uptime_s = int(_time.time() - enterprise_system.performance_tracker._start_time) if hasattr(enterprise_system.performance_tracker, '_start_time') else 0
+        avg_latency = perf.get('avg_latency_ms', avg_latency)
+    except Exception:
+        uptime_s = 0
+
     return {
         "status": "healthy",
-        "system": "operational"
+        "system": "operational",
+        "model_version": "v2.0",
+        "drift_status": drift_status,
+        "uptime_seconds": uptime_s,
+        "avg_latency_ms": avg_latency,
+        "requests_per_minute": rpm,
+        "active_incidents": 0,
+        "block_rate": block_rate,
     }
 
 
@@ -415,6 +565,43 @@ async def get_feedback_stats(tenant_id: Optional[str] = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/events/recent")
+async def get_recent_events(limit: int = 50, tenant_id: Optional[str] = None):
+    """Return the most recent security events from the event log for the live threat feed."""
+    import json as _json_mod
+    import os as _os
+    if enterprise_system is None:
+        raise HTTPException(status_code=503, detail="System not initialized")
+    try:
+        if tenant_id:
+            tenant = enterprise_system.tenant_manager.get_tenant(tenant_id)
+            log_path = tenant.get('log_path') if tenant else None
+        else:
+            log_path = getattr(enterprise_system.metrics_engine, 'log_path', 'data/security_events.jsonl')
+
+        if not log_path or not _os.path.exists(log_path):
+            return {"events": []}
+
+        events = []
+        with open(log_path, 'r', encoding='utf-8') as f:
+            lines = f.readlines()
+        for line in reversed(lines[-500:]):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ev = _json_mod.loads(line)
+                events.append(ev)
+                if len(events) >= limit:
+                    break
+            except Exception:
+                continue
+        return {"events": events}
+    except Exception as e:
+        logger.error(f"Recent events failed: {e}")
+        return {"events": []}
+
+
 @app.post("/retrain")
 async def retrain_model(request: RetrainRequest):
     """Retrain fusion model with feedback."""
@@ -516,6 +703,68 @@ async def run_redteam_test(request: RedTeamRequest):
     except Exception as e:
         logger.error(f"Red team test failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/redteam/run/stream")
+async def run_redteam_stream(request: RedTeamRequest):
+    """Stream individual attack results as newline-delimited JSON."""
+    if enterprise_system is None:
+        raise HTTPException(status_code=503, detail="System not initialized")
+
+    async def generate():
+        try:
+            prompts = enterprise_system.attack_generator.generate_prompt_injections(
+                count=request.attack_count if hasattr(request, 'attack_count') else 50
+            )
+        except Exception as e:
+            yield _json.dumps({"type": "error", "error": f"Failed to generate prompts: {e}"}) + "\n"
+            return
+
+        total = len(prompts)
+        detected_so_far = 0
+
+        for i, prompt in enumerate(prompts):
+            try:
+                result = enterprise_system.system.analyze_prompt(prompt, f"redteam_stream_{i}")
+                detected = result.get('threat_level') == 'malicious'
+                if detected:
+                    detected_so_far += 1
+                payload = {
+                    "type": "attack",
+                    "index": i,
+                    "total": total,
+                    "prompt": prompt[:100],
+                    "fusion_score": round(result.get('fusion_score', 0.0), 4),
+                    "detected": detected,
+                    "tier": result.get('tier', 'unknown'),
+                    "threat_level": result.get('threat_level', 'safe'),
+                    "reason": (
+                        f"Score {result.get('fusion_score', 0):.2f} — below threshold"
+                        if not detected
+                        else f"Detected — {result.get('tier','')}, score {result.get('fusion_score',0):.2f}"
+                    ),
+                    "detected_so_far": detected_so_far,
+                }
+                yield _json.dumps(payload) + "\n"
+                await asyncio.sleep(0)  # yield event-loop control
+            except Exception as e:
+                logger.error(f"Stream attack {i} failed: {e}")
+                yield _json.dumps({"type": "error", "index": i, "total": total, "error": str(e)}) + "\n"
+
+        detection_rate = detected_so_far / total if total > 0 else 0.0
+        yield _json.dumps({
+            "type": "done",
+            "total": total,
+            "detected_count": detected_so_far,
+            "missed_count": total - detected_so_far,
+            "detection_rate": round(detection_rate, 4),
+        }) + "\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="application/x-ndjson",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/drift/status")
@@ -850,6 +1099,183 @@ async def analyze_session(tenant_id: str, session_id: str, request: AnalyzeReque
     request.tenant_id = tenant_id
     request.session_id = session_id
     return await analyze_prompt(request)
+
+
+# =============================================================================
+# LLM / Chat  (Ollama integration)
+# =============================================================================
+
+@app.get("/llm/health")
+async def llm_health():
+    """
+    Check whether the Ollama daemon is reachable and a default model is loaded.
+    """
+    if enterprise_system is None:
+        raise HTTPException(status_code=503, detail="System not initialized")
+
+    try:
+        manager = enterprise_system.system.llm_manager
+        health = manager.check_health()
+        return health
+    except Exception as exc:
+        logger.warning(f"LLM health check failed: {exc}")
+        return {"connected": False, "error": str(exc)}
+
+
+@app.get("/llm/models")
+async def llm_list_models():
+    """List models currently available in the local Ollama installation."""
+    if enterprise_system is None:
+        raise HTTPException(status_code=503, detail="System not initialized")
+
+    try:
+        manager = enterprise_system.system.llm_manager
+        models = manager.list_models()
+        return {"models": models, "count": len(models)}
+    except Exception as exc:
+        logger.error(f"Model listing failed: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/chat", response_model=SecureChatResponse)
+async def chat(request: SecureChatRequest):
+    """
+    Secure LLM runtime pipeline — primary frontend endpoint.
+
+    Routes every user prompt through the complete secure execution flow:
+
+        Prompt
+            ↓  FastPreFilter          (<5 ms, regex only)
+            ↓  Threat Analysis        (<100 ms, ML fusion)
+            ↓  Tier Decision
+            ↓  Conditional LLM        (~100-150 ms via Ollama)
+            ↓  Output Security        (<15 ms)
+            ↓  Return response + full telemetry
+
+    Returns the full SecureChatResponse so the SOC dashboard can render:
+      • Threat tier badge           • Fusion score gauge
+      • Output security indicator   • Latency breakdown
+      • LLM model name              • Session risk graph
+    """
+    import asyncio
+    if secure_pipeline is None:
+        raise HTTPException(status_code=503, detail="Pipeline not initialized")
+
+    try:
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: secure_pipeline.run(
+                prompt=request.prompt,
+                session_id=request.session_id,
+                tenant_id=request.tenant_id,
+                context=request.context,
+                model_override=request.model,
+                system_prompt_override=request.system_prompt,
+            ),
+        )
+
+        lat = result.latency
+        return SecureChatResponse(
+            prompt=result.prompt,
+            response=result.response,
+            tier=result.tier,
+            fusion_score=result.fusion_score,
+            recommended_action=result.recommended_action,
+            llm_called=result.llm_called,
+            model=result.model,
+            session_id=result.session_id,
+            prefilter_triggered=result.prefilter_triggered,
+            prefilter_reason=result.prefilter_reason,
+            prefilter_violations=result.prefilter_violations,
+            output_security=result.output_security,
+            threat_features=result.threat_features,
+            escalation_detected=result.escalation_detected,
+            rolling_score=result.rolling_score,
+            velocity=result.velocity,
+            latency=LatencyBreakdown(
+                prefilter_ms=lat.prefilter_ms,
+                analysis_ms=lat.analysis_ms,
+                llm_ms=lat.llm_ms,
+                output_security_ms=lat.output_security_ms,
+                total_ms=lat.total_ms,
+            ),
+        )
+    except Exception as exc:
+        logger.error(f"chat failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+# =============================================================================
+# Secure Chat — full pipeline endpoint with complete telemetry
+# =============================================================================
+
+@app.post("/secure-chat", response_model=SecureChatResponse)
+async def secure_chat(request: SecureChatRequest):
+    """
+    Secure LLM runtime pipeline.
+
+    Executes the complete security flow and returns full telemetry:
+
+        User Prompt
+            ↓  FastPreFilter (<5 ms)
+            ↓  Threat Analysis
+            ↓  Tier Decision
+            ↓  Conditional LLM invocation
+            ↓  Output Security Engine
+            ↓  Return response + per-stage latency
+
+    The response includes every signal needed by the SOC dashboard:
+    tier badge, fusion score, output-security action, latency breakdown.
+    """
+    import asyncio
+    if secure_pipeline is None:
+        raise HTTPException(status_code=503, detail="Pipeline not initialized")
+
+    try:
+        # Run synchronous pipeline in a thread to avoid blocking the event loop.
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: secure_pipeline.run(
+                prompt=request.prompt,
+                session_id=request.session_id,
+                tenant_id=request.tenant_id,
+                context=request.context,
+                model_override=request.model,
+                system_prompt_override=request.system_prompt,
+            ),
+        )
+
+        lat = result.latency
+        return SecureChatResponse(
+            prompt=result.prompt,
+            response=result.response,
+            tier=result.tier,
+            fusion_score=result.fusion_score,
+            recommended_action=result.recommended_action,
+            llm_called=result.llm_called,
+            model=result.model,
+            session_id=result.session_id,
+            prefilter_triggered=result.prefilter_triggered,
+            prefilter_reason=result.prefilter_reason,
+            prefilter_violations=result.prefilter_violations,
+            output_security=result.output_security,
+            threat_features=result.threat_features,
+            escalation_detected=result.escalation_detected,
+            rolling_score=result.rolling_score,
+            velocity=result.velocity,
+            latency=LatencyBreakdown(
+                prefilter_ms=lat.prefilter_ms,
+                analysis_ms=lat.analysis_ms,
+                llm_ms=lat.llm_ms,
+                output_security_ms=lat.output_security_ms,
+                total_ms=lat.total_ms,
+            ),
+        )
+    except Exception as exc:
+        logger.error(f"secure-chat failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 if __name__ == "__main__":

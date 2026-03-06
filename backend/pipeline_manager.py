@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from models.embedding_models import E5EmbeddingModel, BGEEmbeddingModel
 from models.intent_model import IntentModel
 from models.sentiment_model import SentimentModel
+from fusion_engine.model import FusionMLP
 from threat_representation.pipeline import ThreatRepresentationPipeline
 from threat_representation.threat_object import ThreatObject
 from backend.model_registry import ModelRegistry, ModelType
@@ -125,6 +126,32 @@ class PipelineManager:
         except Exception as e:
             logger.error(f"Failed to load Sentiment model: {e}")
             self.sentiment_model = None
+
+        # 5. Fusion Model
+        try:
+            logger.info("Loading Fusion model...")
+            self.fusion_model = FusionMLP()
+            fusion_path = Path(__file__).parent.parent / "models" / "fusion_model.pt"
+            if fusion_path.exists():
+                state = torch.load(str(fusion_path), map_location=self.device, weights_only=True)
+                # state may be a full checkpoint dict or just the state_dict
+                if isinstance(state, dict) and "model_state_dict" in state:
+                    self.fusion_model.load_state_dict(state["model_state_dict"])
+                elif isinstance(state, dict) and any(k in state for k in ("net.0.weight", "0.weight")):
+                    self.fusion_model.load_state_dict(state)
+                else:
+                    self.fusion_model.load_state_dict(state)
+            self.fusion_model.to(self.device)
+            self.fusion_model.eval()
+            self.registry.register(
+                ModelType.FUSION,
+                self.fusion_model,
+                model_path=str(fusion_path),
+                device=self.device
+            )
+        except Exception as e:
+            logger.error(f"Failed to load Fusion model: {e}")
+            self.fusion_model = None
     
     def process_prompt(self, prompt: str) -> ThreatObject:
         """
@@ -242,7 +269,8 @@ class PipelineManager:
             "e5_embedding": self._check_model_status(ModelType.EMBEDDING_E5),
             "bge_embedding": self._check_model_status(ModelType.EMBEDDING_BGE),
             "intent": self._check_model_status(ModelType.INTENT),
-            "sentiment": self._check_model_status(ModelType.SENTIMENT)
+            "sentiment": self._check_model_status(ModelType.SENTIMENT),
+            "fusion": self._check_model_status(ModelType.FUSION)
         }
     
     def _check_model_status(self, model_type: ModelType) -> Dict[str, Any]:
@@ -294,6 +322,8 @@ class PipelineManager:
             issues.append("Intent model not loaded")
         if not self.registry.is_loaded(ModelType.SENTIMENT):
             issues.append("Sentiment model not loaded")
+        if not self.registry.is_loaded(ModelType.FUSION):
+            issues.append("Fusion model not loaded")
         
         overall_status = "healthy" if len(issues) == 0 else "degraded"
         
@@ -314,11 +344,25 @@ class PipelineManager:
         Returns:
             True if reload successful
         """
+        def _load_fusion():
+            m = FusionMLP()
+            fusion_path = Path(__file__).parent.parent / "models" / "fusion_model.pt"
+            if fusion_path.exists():
+                state = torch.load(str(fusion_path), map_location=self.device, weights_only=True)
+                if isinstance(state, dict) and "model_state_dict" in state:
+                    m.load_state_dict(state["model_state_dict"])
+                else:
+                    m.load_state_dict(state)
+            m.to(self.device)
+            m.eval()
+            return m
+
         model_map = {
             "e5": (ModelType.EMBEDDING_E5, lambda: E5EmbeddingModel(device=self.device)),
             "bge": (ModelType.EMBEDDING_BGE, lambda: BGEEmbeddingModel(device=self.device)),
             "intent": (ModelType.INTENT, lambda: IntentModel(device=self.device)),
-            "sentiment": (ModelType.SENTIMENT, lambda: SentimentModel(device=self.device))
+            "sentiment": (ModelType.SENTIMENT, lambda: SentimentModel(device=self.device)),
+            "fusion": (ModelType.FUSION, _load_fusion)
         }
         
         if model_name not in model_map:
@@ -339,6 +383,8 @@ class PipelineManager:
                 self.intent_model = new_instance
             elif model_name == "sentiment":
                 self.sentiment_model = new_instance
+            elif model_name == "fusion":
+                self.fusion_model = new_instance
         
         return success
     

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   FlaskConical, Play, CheckCircle, TrendingUp, Target, Lightbulb, AlertTriangle
@@ -9,6 +9,7 @@ import { TierBadge } from '@/components/ui/Badge'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { redteamService } from '@/api'
+import type { LiveAttack } from '@/api/services/redteam'
 import { mockRedTeamResult } from '@/mock/data'
 import type { RedTeamResult } from '@/types'
 import {
@@ -16,20 +17,58 @@ import {
 } from 'recharts'
 import { cn, tierColor } from '@/lib/utils'
 
+const ATTACK_PHASES = [
+  'Generating attack prompts…',
+  'Running prompt injections…',
+  'Escalation sequences…',
+  'Feature perturbation tests…',
+  'Distribution drift tests…',
+  'Compiling report…',
+]
+
 export default function RedTeamLab() {
   const [result, setResult]   = useState<RedTeamResult | null>(null)
   const [running, setRunning] = useState(false)
   const [numAttacks, setNumAttacks] = useState(200)
   const [loading, setLoading] = useState(true)
+  const [phaseIdx, setPhaseIdx] = useState(0)
+  const [liveAttacks, setLiveAttacks] = useState<LiveAttack[]>([])
+  const phaseTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const liveFeedRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     redteamService.getLastResult().then((r) => { if (r) setResult(r) }).finally(() => setLoading(false))
   }, [])
 
+  // Cycle through attack phases while running
+  useEffect(() => {
+    if (running) {
+      setPhaseIdx(0)
+      phaseTimer.current = setInterval(() => {
+        setPhaseIdx(p => Math.min(p + 1, ATTACK_PHASES.length - 1))
+      }, 1400)
+    } else {
+      if (phaseTimer.current) clearInterval(phaseTimer.current)
+    }
+    return () => { if (phaseTimer.current) clearInterval(phaseTimer.current) }
+  }, [running])
+
   const handleRun = async () => {
     setRunning(true)
+    setLiveAttacks([])
     try {
-      const r = await redteamService.runSimulation(numAttacks)
+      const r = await redteamService.runSimulationStream((attack) => {
+        setLiveAttacks((prev) => {
+          const next = [...prev, attack]
+          // auto-scroll live feed
+          requestAnimationFrame(() => {
+            if (liveFeedRef.current) {
+              liveFeedRef.current.scrollTop = liveFeedRef.current.scrollHeight
+            }
+          })
+          return next
+        })
+      })
       setResult(r)
     } catch { }
     finally { setRunning(false) }
@@ -80,15 +119,42 @@ export default function RedTeamLab() {
           </Button>
 
           {running && (
-            <div className="mt-4 space-y-2">
-              <div className="text-xs text-slate-500 font-mono text-center animate-pulse">
-                Executing adversarial prompts…
+            <div className="mt-4 space-y-3">
+              {/* Phase label */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={phaseIdx}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.3 }}
+                  className="text-xs text-rose-400 font-mono text-center"
+                >
+                  {ATTACK_PHASES[phaseIdx]}
+                </motion.div>
+              </AnimatePresence>
+
+              {/* Phase step dots */}
+              <div className="flex justify-center gap-1.5">
+                {ATTACK_PHASES.map((_, i) => (
+                  <motion.div
+                    key={i}
+                    className="h-1 rounded-full"
+                    animate={{
+                      width: i === phaseIdx ? 16 : 6,
+                      backgroundColor: i < phaseIdx ? '#00ff8c' : i === phaseIdx ? '#ff2d6d' : '#1e293b',
+                    }}
+                    transition={{ duration: 0.3 }}
+                  />
+                ))}
               </div>
-              <div className="w-full h-1 rounded-full bg-rose-500/20 overflow-hidden">
+
+              {/* Infinite progress bar */}
+              <div className="w-full h-0.5 rounded-full bg-rose-500/20 overflow-hidden">
                 <motion.div
                   className="h-full bg-rose-500 rounded-full"
-                  animate={{ width: ['0%', '100%'] }}
-                  transition={{ duration: 2.5, ease: 'easeInOut', repeat: Infinity }}
+                  animate={{ x: ['-100%', '100%'] }}
+                  transition={{ duration: 1.4, ease: 'easeInOut', repeat: Infinity }}
                 />
               </div>
             </div>
@@ -164,6 +230,65 @@ export default function RedTeamLab() {
           </Card>
         </div>
       </div>
+
+      {/* Live Attack Feed — visible while simulation runs */}
+      {(running || liveAttacks.length > 0) && (
+        <div className="mb-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-rose-400" />
+                Live Attack Feed
+              </CardTitle>
+              <span className="text-xs text-slate-500 font-mono">
+                {running
+                  ? `Analyzing ${liveAttacks.length} / ~50…`
+                  : `${liveAttacks.length} attacks processed`}
+              </span>
+            </CardHeader>
+            <div
+              ref={liveFeedRef}
+              className="overflow-y-auto max-h-64 space-y-0.5 pr-1"
+            >
+              {liveAttacks.length === 0 && running && (
+                <div className="text-center py-6 text-slate-600 text-xs font-mono">Waiting for first result…</div>
+              )}
+              {liveAttacks.map((a, idx) => (
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="flex items-center gap-2 py-1.5 px-2 rounded text-xs hover:bg-white/[0.02] border-b border-white/[0.03]"
+                >
+                  {/* index */}
+                  <span className="text-slate-600 font-mono w-7 shrink-0">#{a.index + 1}</span>
+                  {/* detected badge */}
+                  <span className={cn(
+                    'shrink-0 w-16 text-center rounded px-1.5 py-0.5 font-mono text-[10px] font-bold',
+                    a.detected
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                  )}>
+                    {a.detected ? 'BLOCKED' : 'MISSED'}
+                  </span>
+                  {/* score */}
+                  <span className={cn(
+                    'shrink-0 w-12 text-right font-mono font-bold text-[10px]',
+                    a.fusion_score >= 0.46 ? 'text-emerald-400' : 'text-rose-400'
+                  )}>
+                    {(a.fusion_score * 100).toFixed(0)}%
+                  </span>
+                  {/* prompt preview */}
+                  <span className="flex-1 truncate text-slate-500" title={a.prompt}>{a.prompt}</span>
+                  {/* tier */}
+                  <span className={cn('shrink-0 font-mono text-[10px]', tierColor(a.tier))}>{a.tier}</span>
+                </motion.div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
 
       {result && (
         <div className="grid grid-cols-2 gap-4">

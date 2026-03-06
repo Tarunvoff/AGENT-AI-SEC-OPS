@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   LayoutDashboard, Zap, Users, Activity, FlaskConical,
-  BrainCircuit, GitBranch, Shield, ChevronRight
+  BrainCircuit, GitBranch, Shield, ChevronRight, MessageSquareCode, Network
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -14,6 +14,8 @@ const navItems = [
   { to: '/redteam',    icon: FlaskConical,    label: 'Red Team Lab',       accent: 'rose'    },
   { to: '/adaptive',   icon: BrainCircuit,    label: 'Adaptive Learning',  accent: 'emerald' },
   { to: '/pipeline',   icon: GitBranch,       label: 'Pipeline Status',    accent: 'cyan'    },
+  { to: '/chat',       icon: MessageSquareCode, label: 'Secure Chat',       accent: 'violet'  },
+  { to: '/tasks',      icon: Network,           label: 'Agent Pipeline',     accent: 'emerald' },
 ]
 
 const accentStyles: Record<string, { active: string; dot: string; glow: string }> = {

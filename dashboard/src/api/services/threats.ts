@@ -91,7 +91,7 @@ export const threatService = {
     return normalizeAnalysis(data, prompt)
   },
 
-  async getRecentThreats(limit = 20): Promise<ThreatAnalysis[]> {
+  async getRecentThreats(limit = 50): Promise<ThreatAnalysis[]> {
     if (MOCK_MODE) {
       await delay(300)
       return Array.from({ length: limit }, (_, i) => ({
@@ -101,7 +101,12 @@ export const threatService = {
         fusion_score: Math.random(),
       }))
     }
-    // Backend has no /threats/recent — return empty; live feed is populated by analyzePrompt
-    return []
+    try {
+      const { data } = await apiClient.get(`/events/recent?limit=${limit}`)
+      const events: Record<string, unknown>[] = data?.events ?? (Array.isArray(data) ? data : [])
+      return events
+        .filter(ev => ev && (ev.prompt || ev.session_id))
+        .map(ev => normalizeAnalysis(ev, (ev.prompt ?? '') as string))
+    } catch { return [] }
   },
 }
