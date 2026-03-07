@@ -1,5 +1,9 @@
 # AISecOps SDK
 
+[![PyPI](https://img.shields.io/pypi/v/aisecops?color=bright_green)](https://pypi.org/project/aisecops/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/Tarunvoff/LLM-FIREWALL/blob/main/LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue)](https://github.com/Tarunvoff/LLM-FIREWALL)
+
 > **Secure any LLM with 1 import and 2 lines of code.**
 
 ```python

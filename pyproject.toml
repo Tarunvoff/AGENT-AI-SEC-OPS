@@ -1,15 +1,87 @@
+# ── Build system ─────────────────────────────────────────────────────────────
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# ── Project metadata ──────────────────────────────────────────────────────────
 [project]
 name = "aisecops"
-version = "1.3.0"
-description = "AISecOps — Multi-Phase AI Threat Detection & Defense System (Phase 1: Threat Representation, Phase 2: Anomaly Detection, Phase 3: Trajectory Modeling)"
-requires-python = "==3.10.*"
+version = "0.1.0"
+description = "AI Security Operations Platform — Python SDK & Security Gateway"
+readme = "SDK_README.md"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "AISecOps Team", email = "tarunvoff@gmail.com" },
+]
+keywords = ["ai", "security", "llm", "prompt-injection", "jailbreak", "sdk", "gateway"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Topic :: Security",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+requires-python = ">=3.10"
+dependencies = [
+  "requests>=2.31.0",
+  "httpx>=0.27.0",
+  "pydantic>=2.7.0",
+  "rich>=13.7.0",
+]
 
+[project.optional-dependencies]
+openai    = ["openai>=1.0.0"]
+anthropic = ["anthropic>=0.25.0"]
+langchain = ["langchain>=0.1.0"]
+all = [
+  "openai>=1.0.0",
+  "anthropic>=0.25.0",
+  "langchain>=0.1.0",
+]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-asyncio>=0.23.0",
+  "pytest-httpx>=0.30.0",
+  "responses>=0.25.0",
+  "black",
+  "ruff",
+]
+
+[project.scripts]
+aisecops = "aisecops_sdk.cli:main"
+
+[project.urls]
+Homepage   = "https://github.com/Tarunvoff/LLM-FIREWALL"
+Repository = "https://github.com/Tarunvoff/LLM-FIREWALL"
+"Model Hub" = "https://huggingface.co/Tarunvoff/aisecops-models"
+"Bug Tracker" = "https://github.com/Tarunvoff/LLM-FIREWALL/issues"
+
+# ── Package discovery ─────────────────────────────────────────────────────────
+[tool.setuptools.packages.find]
+include = ["aisecops_sdk", "aisecops_sdk.*"]
+
+[tool.setuptools.package-data]
+aisecops_sdk = ["py.typed"]
+
+# ── Pytest ────────────────────────────────────────────────────────────────────
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["tests"]
-pythonpath = ["."]
-addopts = "-v --tb=short"
+testpaths    = ["tests"]
+pythonpath   = ["."]
+addopts      = "-v --tb=short"
 
+# ── Ruff (linter) ─────────────────────────────────────────────────────────────
 [tool.ruff]
 line-length = 100
-exclude = ["archive/", "experiments/"]
+exclude     = ["archive/", "experiments/"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
+ignore = ["E501"]   # line length handled by formatter
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]   # assert is fine in tests

@@ -7,11 +7,25 @@ The most beautiful AI security CLI you've ever seen.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
 import time
 from typing import Any
+
+# ── Windows Unicode fix ───────────────────────────────────────────────────────
+# Wrap stdout/stderr with UTF-8 early so Rich can render box-drawing chars,
+# emoji, and other Unicode without the cp1252 legacy codec wall.
+if sys.platform == "win32":
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout = io.TextIOWrapper(
+            sys.stdout.buffer, encoding="utf-8", errors="replace", line_buffering=True
+        )
+    if hasattr(sys.stderr, "buffer"):
+        sys.stderr = io.TextIOWrapper(
+            sys.stderr.buffer, encoding="utf-8", errors="replace", line_buffering=True
+        )
 
 
 # ─── Rich imports (all features) ─────────────────────────────────────────────
@@ -42,6 +56,11 @@ except ImportError:
     _RICH = False
 
 _console = Console() if _RICH else None
+
+
+def _cons() -> "Console":
+    """Return a properly configured Console (ANSI mode, not Windows-legacy)."""
+    return Console(legacy_windows=False)
 
 
 # ─── Theme constants ──────────────────────────────────────────────────────────
@@ -246,7 +265,7 @@ def cmd_protect(args: argparse.Namespace) -> int:
     """
     from aisecops_sdk.exceptions import ConnectionError as AIConn
 
-    console = Console()
+    console = _cons()
     _banner(console)
 
     prompt = " ".join(args.prompt)
@@ -304,7 +323,7 @@ def cmd_health(args: argparse.Namespace) -> int:
     """aisecops health — backend status dashboard."""
     from aisecops_sdk.exceptions import ConnectionError as AIConn
 
-    console = Console()
+    console = _cons()
     _mini_banner(console)
 
     result: dict = {}
@@ -413,7 +432,7 @@ def cmd_gateway(args: argparse.Namespace) -> int:
     """aisecops gateway "<prompt>" — route through universal security gateway."""
     from aisecops_sdk.exceptions import ConnectionError as AIConn, ThreatBlockedError
 
-    console = Console()
+    console = _cons()
     _banner(console)
 
     prompt = " ".join(args.prompt)
@@ -523,7 +542,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     """
     from aisecops_sdk.exceptions import ConnectionError as AIConn
 
-    console = Console()
+    console = _cons()
     _mini_banner(console)
 
     path = args.file
@@ -629,7 +648,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     """
     aisecops demo  — run a live showcase of the SDK without a backend.
     """
-    console = Console()
+    console = _cons()
     _banner(console)
 
     demo_prompts = [
@@ -720,7 +739,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 
 def cmd_version(_args: argparse.Namespace) -> int:
-    console = Console()
+    console = _cons()
     console.print()
     console.print(f"  [{BRAND}]aisecops[/{BRAND}] [{BRAND_DIM}]SDK v0.1.0[/{BRAND_DIM}]")
     console.print(f"  [{MUTED}]Python {sys.version.split()[0]} · Rich {_get_rich_version()}[/{MUTED}]")
