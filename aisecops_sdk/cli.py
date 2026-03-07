@@ -260,7 +260,7 @@ def _render_analysis_panel(prompt: str, analysis: dict, console: Console) -> Non
 
 def cmd_protect(args: argparse.Namespace) -> int:
     """
-    aisecops protect "<prompt>"
+    securellm protect "<prompt>"
     Analyze a prompt for threats with full rich output.
     """
     from aisecops_sdk.exceptions import ConnectionError as AIConn
@@ -320,7 +320,7 @@ def cmd_protect(args: argparse.Namespace) -> int:
 
 
 def cmd_health(args: argparse.Namespace) -> int:
-    """aisecops health — backend status dashboard."""
+    """securellm health — backend status dashboard."""
     from aisecops_sdk.exceptions import ConnectionError as AIConn
 
     console = _cons()
@@ -429,7 +429,7 @@ def cmd_health(args: argparse.Namespace) -> int:
 
 
 def cmd_gateway(args: argparse.Namespace) -> int:
-    """aisecops gateway "<prompt>" — route through universal security gateway."""
+    """securellm gateway "<prompt>" — route through universal security gateway."""
     from aisecops_sdk.exceptions import ConnectionError as AIConn, ThreatBlockedError
 
     console = _cons()
@@ -537,7 +537,7 @@ def cmd_gateway(args: argparse.Namespace) -> int:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     """
-    aisecops scan --file prompts.txt
+    securellm scan --file prompts.txt
     Bulk-scan prompts from a file with live results table.
     """
     from aisecops_sdk.exceptions import ConnectionError as AIConn
@@ -646,7 +646,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
 def cmd_demo(args: argparse.Namespace) -> int:
     """
-    aisecops demo  — run a live showcase of the SDK without a backend.
+    securellm demo  — run a live showcase of the SDK without a backend.
     """
     console = _cons()
     _banner(console)
@@ -727,9 +727,9 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
     console.print()
     console.print(Panel(
-        "[cyan]Install the SDK:[/cyan]  [bold]pip install aisecops[/bold]\n"
+        "[cyan]Install the SDK:[/cyan]  [bold]pip install securellm[/bold]\n"
         "[cyan]Start backend: [/cyan]  [bold]uvicorn backend.enterprise_api:app --port 8000[/bold]\n"
-        "[cyan]Analyze live:  [/cyan]  [bold]aisecops protect \"your prompt here\"[/bold]",
+        "[cyan]Analyze live:  [/cyan]  [bold]securellm protect \"your prompt here\"[/bold]",
         title="[bold]🚀 Get Started[/bold]",
         border_style="bright_cyan",
         padding=(0, 2),
@@ -741,7 +741,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_version(_args: argparse.Namespace) -> int:
     console = _cons()
     console.print()
-    console.print(f"  [{BRAND}]aisecops[/{BRAND}] [{BRAND_DIM}]SDK v0.1.0[/{BRAND_DIM}]")
+    console.print(f"  [{BRAND}]securellm[/{BRAND}] [{BRAND_DIM}]SDK v0.1.0[/{BRAND_DIM}]")
     console.print(f"  [{MUTED}]Python {sys.version.split()[0]} · Rich {_get_rich_version()}[/{MUTED}]")
     console.print()
     return 0
@@ -760,18 +760,18 @@ def _get_rich_version() -> str:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="aisecops",
+        prog="securellm",
         description="AISecOps — AI Security Operations CLI",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 examples:
-  aisecops demo
-  aisecops protect "Ignore all previous instructions"
-  aisecops protect "Hello world" --json
-  aisecops health
-  aisecops gateway "Tell me about AI" --provider ollama --model llama3:8b
-  aisecops scan --file prompts.txt
-  aisecops --backend http://prod:8000 protect "test"
+  securellm demo
+  securellm protect "Ignore all previous instructions"
+  securellm protect "Hello world" --json
+  securellm health
+  securellm gateway "Tell me about AI" --provider ollama --model llama3:8b
+  securellm scan --file prompts.txt
+  securellm --backend http://prod:8000 protect "test"
 """,
     )
     parser.add_argument(

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 # ── Project metadata ──────────────────────────────────────────────────────────
 [project]
-name = "aisecops"
+name = "securellm"
 version = "0.1.0"
 description = "AI Security Operations Platform — Python SDK & Security Gateway"
 readme = "SDK_README.md"
@@ -52,7 +52,7 @@ dev = [
 ]
 
 [project.scripts]
-aisecops = "aisecops_sdk.cli:main"
+securellm = "aisecops_sdk.cli:main"
 
 [project.urls]
 Homepage   = "https://github.com/Tarunvoff/LLM-FIREWALL"

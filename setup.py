@@ -10,7 +10,7 @@ this_dir = Path(__file__).parent
 long_description = (this_dir / "SDK_README.md").read_text(encoding="utf-8") if (this_dir / "SDK_README.md").exists() else ""
 
 setup(
-    name="aisecops",
+    name="securellm",
     version="0.1.0",
     description="AI Security Operations Platform — Python SDK & Security Gateway",
     long_description=long_description,
@@ -66,8 +66,8 @@ setup(
 
     entry_points={
         "console_scripts": [
-            # Registers the `aisecops` CLI command after pip install
-            "aisecops=aisecops_sdk.cli:main",
+            # Registers the `securellm` CLI command after pip install
+            "securellm=aisecops_sdk.cli:main",
         ],
     },
 
