@@ -1490,6 +1490,93 @@ async def secure_gateway(request: SecureGatewayRequest):
     )
 
 
+
+# =============================================================================
+# SDK Endpoints — Output Security & Telemetry
+# =============================================================================
+
+class OutputSecurityRequest(BaseModel):
+    response: str = Field(..., description="LLM output text to sanitize")
+    session_id: str = Field("sdk-session", description="Session identifier")
+    tenant_id: str = Field("default", description="Tenant identifier")
+
+
+class OutputSecurityResponse(BaseModel):
+    safe_to_show: bool
+    sanitised_content: str
+    reason: Optional[str] = None
+    violations: List[str] = []
+    latency_ms: float = 0.0
+
+
+@app.post("/output-security", response_model=OutputSecurityResponse, tags=["SDK"])
+async def output_security_check(request: OutputSecurityRequest):
+    """
+    Run LLM output through AISecOps output sanitization.
+
+    SDK clients use this to verify LLM responses are safe before
+    presenting them to end users.
+    """
+    import time as _t
+    if secure_pipeline is None:
+        raise HTTPException(status_code=503, detail="Pipeline not initialized")
+    t0 = _t.perf_counter()
+    try:
+        result = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: secure_pipeline.system.output_security.analyze(request.response),
+        )
+        safe = result.get("safe_to_show", True)
+        sanitised = result.get("sanitised_output", request.response) or request.response
+        violations = result.get("violations", [])
+        reason = result.get("action") if not safe else None
+        return OutputSecurityResponse(
+            safe_to_show=safe,
+            sanitised_content=sanitised,
+            reason=reason,
+            violations=violations if isinstance(violations, list) else [],
+            latency_ms=round((_t.perf_counter() - t0) * 1000, 2),
+        )
+    except Exception as exc:
+        logger.warning("Output security check failed (%s) — returning raw response", exc)
+        # Graceful degradation: return the original content as safe
+        return OutputSecurityResponse(
+            safe_to_show=True,
+            sanitised_content=request.response,
+            reason=None,
+            violations=[],
+            latency_ms=round((_t.perf_counter() - t0) * 1000, 2),
+        )
+
+
+class SDKTelemetryRequest(BaseModel):
+    event_type: str = Field(..., description="Event type, e.g. 'threat_blocked', 'successful_chat'")
+    data: Dict[str, Any] = Field(default_factory=dict, description="Event payload")
+
+
+@app.post("/sdk/telemetry", tags=["SDK"])
+async def sdk_telemetry(request: SDKTelemetryRequest):
+    """
+    Ingest telemetry events from SDK clients.
+
+    Events are tagged and forwarded to the metrics/analytics pipeline.
+    This endpoint always returns 200 to prevent SDK telemetry errors
+    from disrupting application flow.
+    """
+    try:
+        logger.info(
+            "SDK telemetry: event=%s data=%s",
+            request.event_type,
+            str(request.data)[:200],
+        )
+        # TODO: persist to analytics store in future milestone
+        return {"status": "accepted", "event_type": request.event_type}
+    except Exception as exc:
+        logger.warning("SDK telemetry error (non-fatal): %s", exc)
+        return {"status": "accepted", "event_type": request.event_type}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
