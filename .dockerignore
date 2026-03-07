@@ -11,3 +11,16 @@ examples/
 data/aisecops.db
 data/emb_cache/
 data/threat_memory.index
+# Large model binaries — mount or download at runtime
+*.pt
+*.pkl
+*.bin
+*.onnx
+*.safetensors
+*.faiss
+*.index
+models/e5/
+models/bge/
+models/sentiment/
+dashboard/node_modules/
+dashboard/dist/

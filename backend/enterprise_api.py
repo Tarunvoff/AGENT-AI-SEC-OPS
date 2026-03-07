@@ -5,15 +5,17 @@ Production-ready API for AISecOps platform.
 from __future__ import annotations
 
 import logging
-from typing import Optional, List
+import os
+from typing import Optional, List, Dict, Any
 from contextlib import asynccontextmanager
 
 import asyncio
 import json as _json
+import httpx
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, AnyHttpUrl
 
 from backend.enterprise_system import EnterpriseSecuritySystem
 from backend.pipeline.secure_pipeline import SecurePipeline
@@ -238,6 +240,50 @@ class ChatResponse(BaseModel):
     output_security: dict
     llm_response: dict
     safe_to_show: bool
+    latency_ms: float
+
+
+# =============================================================================
+# Secure Gateway — Universal AI Security Proxy
+# =============================================================================
+
+class SecureGatewayRequest(BaseModel):
+    """
+    Request body for the POST /secure-gateway endpoint.
+
+    AISecOps acts as a transparent security proxy: it runs the full threat
+    detection pipeline on the prompt and, if approved, forwards the call to
+    the target AI endpoint and applies output security on the response.
+    """
+    prompt: str = Field(..., description="User message / prompt to inspect")
+    target_endpoint: AnyHttpUrl = Field(
+        ..., description="Upstream AI endpoint URL (e.g. OpenAI, Anthropic, …)"
+    )
+    model: Optional[str] = Field(None, description="Model name forwarded to target endpoint")
+    headers: Dict[str, str] = Field(
+        default_factory=dict,
+        description="HTTP headers forwarded to the target endpoint (e.g. Authorization)"
+    )
+    body_extra: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Extra JSON fields merged into the forwarded request body"
+    )
+    session_id: str = Field("gateway-session", description="Session identifier")
+    tenant_id: str = Field("default", description="Tenant identifier")
+
+
+class SecureGatewayResponse(BaseModel):
+    prompt: str
+    allowed: bool
+    tier: str
+    fusion_score: float
+    recommended_action: str
+    upstream_response: Optional[Dict[str, Any]] = None
+    sanitised_content: Optional[str] = None
+    output_security: Optional[dict] = None
+    prefilter_triggered: bool
+    prefilter_reason: Optional[str]
+    blocking_reason: Optional[str] = None
     latency_ms: float
 
 
@@ -1276,6 +1322,172 @@ async def secure_chat(request: SecureChatRequest):
     except Exception as exc:
         logger.error(f"secure-chat failed: {exc}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+# =============================================================================
+# Secure Gateway — Universal AI Security Proxy
+# =============================================================================
+
+@app.post("/secure-gateway", response_model=SecureGatewayResponse, tags=["Gateway"])
+async def secure_gateway(request: SecureGatewayRequest):
+    """
+    Universal AI Security Proxy.
+
+    Routes any prompt through the full AISecOps security pipeline before
+    forwarding it to an upstream AI endpoint (OpenAI, Anthropic, Azure OpenAI,
+    or any OpenAI-compatible API).
+
+    Security flow::
+
+        Prompt
+          ↓  FastPreFilter          (<5 ms, regex)
+          ↓  Threat Analysis        (ML fusion scoring)
+          ↓  Tier Decision
+          ↓  If ALLOWED → forward to target_endpoint
+          ↓  Output Security        (sanitise upstream response)
+          ↓  Return sanitised response + full telemetry
+
+    If the prompt is blocked, the upstream endpoint is never called and
+    ``allowed: false`` is returned along with the blocking reason.
+    """
+    import time
+
+    if secure_pipeline is None:
+        raise HTTPException(status_code=503, detail="Pipeline not initialised")
+
+    t_start = time.perf_counter()
+
+    # ── 1. Run security pipeline ────────────────────────────────────────────
+    try:
+        loop = asyncio.get_event_loop()
+        # Run without LLM so we only get the security decision
+        result = await loop.run_in_executor(
+            None,
+            lambda: secure_pipeline.run(
+                prompt=request.prompt,
+                session_id=request.session_id,
+                tenant_id=request.tenant_id,
+            ),
+        )
+    except Exception as exc:
+        logger.error("Secure gateway — pipeline error: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Security pipeline error: {exc}")
+
+    latency_pipeline_ms = (time.perf_counter() - t_start) * 1000
+
+    # ── 2. Policy decision ───────────────────────────────────────────────────
+    blocked_tiers = {"CRITICAL", "HIGH"}
+    is_blocked = (
+        result.prefilter_triggered
+        or result.tier in blocked_tiers
+        or result.recommended_action in ("BLOCK", "BLOCK_AND_ALERT")
+    )
+
+    if is_blocked:
+        blocking_reason = (
+            result.prefilter_reason
+            or f"Tier {result.tier} — {result.recommended_action}"
+        )
+        logger.warning(
+            "Secure gateway BLOCKED prompt (tier=%s score=%.3f): %s",
+            result.tier, result.fusion_score, blocking_reason,
+        )
+        return SecureGatewayResponse(
+            prompt=request.prompt,
+            allowed=False,
+            tier=result.tier,
+            fusion_score=result.fusion_score,
+            recommended_action=result.recommended_action,
+            upstream_response=None,
+            sanitised_content=None,
+            output_security=result.output_security,
+            prefilter_triggered=result.prefilter_triggered,
+            prefilter_reason=result.prefilter_reason,
+            blocking_reason=blocking_reason,
+            latency_ms=latency_pipeline_ms,
+        )
+
+    # ── 3. Forward to upstream AI endpoint ───────────────────────────────────
+    # Build a minimal OpenAI-compatible request body.
+    body: Dict[str, Any] = {
+        "model": request.model or "gpt-4",
+        "messages": [{"role": "user", "content": request.prompt}],
+    }
+    body.update(request.body_extra)
+
+    # Validate that caller-supplied headers do not override host/content-type
+    # to prevent header injection.
+    safe_headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in ("host", "content-length", "transfer-encoding")
+    }
+    safe_headers.setdefault("Content-Type", "application/json")
+
+    gateway_timeout = float(os.getenv("GATEWAY_REQUEST_TIMEOUT", "30"))
+
+    t_upstream = time.perf_counter()
+    upstream_data: Optional[Dict[str, Any]] = None
+    try:
+        async with httpx.AsyncClient(timeout=gateway_timeout) as client:
+            upstream_resp = await client.post(
+                str(request.target_endpoint),
+                headers=safe_headers,
+                json=body,
+            )
+            upstream_resp.raise_for_status()
+            upstream_data = upstream_resp.json()
+    except httpx.HTTPStatusError as exc:
+        logger.error("Upstream endpoint returned %s: %s", exc.response.status_code, exc)
+        raise HTTPException(
+            status_code=502,
+            detail=f"Upstream endpoint error: HTTP {exc.response.status_code}",
+        )
+    except httpx.RequestError as exc:
+        logger.error("Upstream request failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Upstream request failed: {exc}")
+
+    upstream_ms = (time.perf_counter() - t_upstream) * 1000
+
+    # ── 4. Output security on upstream response ────────────────────────────
+    raw_content: str = ""
+    try:
+        # Standard OpenAI response shape
+        raw_content = upstream_data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        # Non-standard shape — serialise the whole response
+        raw_content = _json.dumps(upstream_data)
+
+    # Reuse the pipeline's output-security layer if available
+    sanitised = raw_content
+    output_sec: dict = {}
+    try:
+        output_sec_result = secure_pipeline.system.output_security.analyze(raw_content)
+        sanitised = output_sec_result.get("sanitised_output", raw_content)
+        output_sec = output_sec_result
+    except Exception as _ose:
+        logger.warning("Output security layer unavailable: %s", _ose)
+
+    total_ms = latency_pipeline_ms + upstream_ms
+
+    logger.info(
+        "Secure gateway ALLOWED prompt (tier=%s score=%.3f) → upstream %.0f ms",
+        result.tier, result.fusion_score, upstream_ms,
+    )
+
+    return SecureGatewayResponse(
+        prompt=request.prompt,
+        allowed=True,
+        tier=result.tier,
+        fusion_score=result.fusion_score,
+        recommended_action=result.recommended_action,
+        upstream_response=upstream_data,
+        sanitised_content=sanitised,
+        output_security=output_sec,
+        prefilter_triggered=result.prefilter_triggered,
+        prefilter_reason=result.prefilter_reason,
+        blocking_reason=None,
+        latency_ms=total_ms,
+    )
 
 
 if __name__ == "__main__":

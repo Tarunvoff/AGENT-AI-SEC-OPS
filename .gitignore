@@ -66,6 +66,25 @@ models/.cache/
 # Local model conversions (large binary files, kept local only)
 models/sentiment_local/
 
+# Large ML model binaries — download via scripts/download_models.py
+models/e5/
+models/bge/
+models/sentiment/
+*.pt
+*.pkl
+*.bin
+*.onnx
+*.safetensors
+*.faiss
+*.index
+
+# Environment secrets
+.env
+
+# Vector DB & FAISS indices
+data/*.index
+data/*.faiss
+
 # Jupyter / IPython
 .ipynb_checkpoints/
 *.ipynb
@@ -74,11 +93,17 @@ models/sentiment_local/
 # Secrets / credentials
 # ---------------------------------------------------------------------------
 .env
-.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
 *.key
 *.pem
 secrets.yaml
 secrets.json
+
+# Keep the public template
+!.env.example
 
 # ---------------------------------------------------------------------------
 # OS / editor artefacts
